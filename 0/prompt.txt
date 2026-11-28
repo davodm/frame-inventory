@@ -1,0 +1,93 @@
+This is a take-home exercise. Read [INSTRUCTIONS.md](INSTRUCTIONS.md) , [README.md](README.md), [docker-compose.yml](docker-compose.yml) , design system [README.md](design-system/README.md) and everything under src/. Don’t change anything. In at most 15ide bullets, tell me: what exists, what’s missing for the four features in INSTRUCTIONS.md §3 plus a frame search, and any problems you see in the starter setup.
+
+---
+
+I’ve written [AGENTS.md](AGENTS.md) . Read it and tell me what’s ambiguous, contradictory or missing for this repo. Suggest at most 5 changes, each with a reason. Don’t edit the file.
+
+---
+
+1. Yes and more, you are right that the file describes things that don't exist yet. I also put decisions in too early (MariaDB, OpenSearch, IDs, time, coordinates). I haven't analysed those fully yet, and I'll decide them in later steps. Remove them, make the conventions datastore-neutral, and add a "Starting state" section describing the scaffold as it is today.
+2. Correct, frontend checks are `npm run lint && npm run build` for now, plus `npm test` once Vitest is set up. Backend tests are required for changes under `src/main`. Docs- or config-only changes just keep tests green.
+3. Good catch but not yet, the id strategy is a data-model decision. We'll work it out when we design the schema, record it in [DECISIONS.md](docs/DECISIONS.md) , then update this file. Remove the ID lines for now.
+4. Yes name the authoritative design-system files (README, SKILL, tokens.css, styles.css, fonts, shell.jsx, direction-a.jsx), the ones to ignore (direction-b, tweaks-panel, preview, scraps), and say the copy into `src/frontend/src/design-system/` happens when the frontend is set up.
+5. Parly, no separate contract document: those rules will be decided one at a time and recorded in `docs/DECISIONS.md`. Add a short section saying DECISIONS.md is the source of truth, and to ask me rather than guess when a rule is missing.
+
+Apply these changes
+
+---
+
+Let's go next to explore around the data and project we have.
+
+Write scripts/profile_csv.py (standard library only) that profiles [inventory_frame.csv](data/inventory_frame.csv) and prints: row count; for each column, blank count, distinct count and top 5 values.
+
+Also check: is frame_id unique; does the location POINT match latitude/longitude, and in which axis order; can postcode_area/district/sector/unit always be derived from postcode; does location_id always equal the postcode lower-cased without spaces (show examples where it doesn’t); are site_no and broadsign_display_unit_id unique; which columns are completely empty; what’s the largest frame_id.
+
+Run it and summarise the findings in a short table.
+
+---
+
+no need of adding dataframe dependencies, no overcomplication. go ahead
+
+---
+
+Using the profile results, compare mongodb and mariadb for this service on: atomic “frame + history row” writes and the bulk import (note how mongodb is configured in [docker-compose.yml](docker-compose.yml) ), data shape, uniqueness, audit queries, schema migrations and testing. Then compare ways to deliver frame search: SQL queries on the chosen database vs opensearch as a read model. for each, give a recommendation with trade-offs and what would change your mind.
+
+---
+
+okay let's set decision in [DECISIONS.md](docs/DECISIONS.md)  then:
+
+1. db: mariadb + jpa + flyway
+2. search: opensearch as default, cause it's interview and it's about ability not mvp.
+3. behind the search the mariadb is source of truth
+4. design the sync in detail before building search
+
+- correct me if i'm wrong about them and you have better idea
+
+---
+
+approved
+
+---
+
+let's go next, as you did profile the csv data before, let's review again or even re-run the script again.
+
+- propose the domain model for mariadb.
+- for each of the 45 csv columns, say keep / rename / derive / drop, with a reason based on the profile.
+- propose column types; which fields are enums vs free text; the ID strategy (primary key, business key, and how a frame created in the UI gets its frame_id); how to handle the location POINT vs latitude/longitude; and how to treat the CSV timestamps.
+- list every assumption you’re making. no code.
+
+---
+
+# Response annotations:
+Each item contains text selected from an earlier Codex response and may include a user comment. Treat items as Annotation 1, Annotation 2, and so on in array order. Use every selection as context and address every comment. For every annotation you address, include `:codex-annotation{index="N" id="ID"}`, where N is its one-based array position and ID is its exact id (omit the id attribute if absent). Do not use unstructured annotation labels.
+<response-annotations>
+[{"id":"544b57f8-c026-4b48-8584-503718bca481","text":"description VARCHAR(500)\nphysical_width_mm INT UNSIGNED\nphysical_height_mm INT UNSIGNED\norientation VARCHAR(16)\nillumination_code VARCHAR(32)\nslot_duration_seconds SMALLINT UNSIGNED\nplays_per_minute SMALLINT UNSIGNED","source":{"contentOffsets":{"startOffset":8855,"endOffset":9065},"messageId":"msg_00e78a6464a0cfa8016b0b5bbd3a1c87d291afb10d071b3cea","startOffset":8859,"endOffset":9069}}]
+</response-annotations>
+
+## My request:
+I think you made it super overcomplicated a bit, so think about below and bring up your ideas and tradeoff in short. so evaluate properly and correct me if i'm wrong.
+
+1. we don't need to have legacy timestamp treatment, if we are importing then we are mapping out old fields to the new ones.
+2. having POINT() on mariadb for lat,longitude. cause one day we might switch to just using mariadb, so we should consider proper structure.
+3. site_no, panel_no should be numeric, as their data is numeric. double check it again, i just see the file.
+4. no need of legacy\_\*, for site_no, or inventory_site_no, i think it's just overcomplication
+5. why not keeping the fields status, environment, size_class, pricing_grade, to be enum? we can control and validate them.
+
+- so let's check deeply the above and similars that might need to be considered again and bring up the plan
+
+---
+
+i was okay with having different tables on it,
+
+1. so not just one big `frame` wide table, previous decision was good
+2. frame_id shouldn't be this way as we need a primary id to use and work with, so use long (to not overflow on legacy data it has)
+3. frame_id could still be unique and starts from upper range like 3 billions, just to import old ones.
+4. illumination_type_id, is just code for type of showing, so show type 1/2/3, and no need of inventing names, we go forward with what we assume.
+5. production_rate_card is also empty, we can keep it as might be needed in the future
+6. also increase the CHAR(2) to 3 or 4, for panel_number or similar options we should consider have small room if they need.
+
+- review again and correct me if i'm wrong then bring up the model
+
+---
+
+approved, let's set as decision properly, then trim the stack like mongodb or other tools that we are not using it by these decision anymore. then write full gitignore for the project
