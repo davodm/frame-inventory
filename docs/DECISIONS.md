@@ -15,6 +15,41 @@ Consequences:
 - Schema changes require Flyway migrations.
 - Integration tests use MariaDB rather than an in-memory substitute.
 
+### 2026-11-28 — Frame persistence model
+
+**Status:** Accepted
+
+Model a frame as an aggregate split across tables by domain concern:
+
+- `frame` owns internal identity, public frame identity, lifecycle, timestamps, description, and optimistic version.
+- `frame_location` owns site references, address, administrative location, geographic point, panel number, environment, and school distance.
+- `frame_format` owns format, illumination code, slots, size codes, display specification, pixel dimensions, and size class.
+- `format_definition` holds format master data, including the size group derived from a format.
+- `frame_commercial` owns impact weight, production rate card, pricing grade, and premium status.
+- `frame_external_reference` holds pricing and Broadsign identifiers. External values are not globally unique.
+- `frame_link` holds normalized links between frames.
+- `frame_change` is the immutable audit history and is written in the same transaction as a frame mutation.
+- `import_job` records a user-driven CSV upload and associates imported changes with that upload.
+
+Identity rules:
+
+- `frame.id` is the internal `BIGINT` primary key and maps to Java `Long`.
+- `frame.frame_id` is an immutable, unique `BIGINT` business key used by the API.
+- Imported frame IDs are preserved. The supplied extract's largest value is `2000118481`.
+- UI-created frame IDs come from a separate sequence starting at `3000000000`. Values at or above that boundary are reserved for this application; sequence gaps are acceptable.
+
+Data rules:
+
+- Store geographic location as a MariaDB `POINT` using longitude as X and latitude as Y. The CSV's latitude-first `POINT` text is reordered during import.
+- Map CSV `created_date` and `modified_date` to frame `created_at` and `updated_at`, interpreting the source values as `Europe/London` local time and storing UTC.
+- `site_no` is text because the source contains alphanumeric and zero-padded values. `inventory_site_no` is numeric. `panel_number` is `VARCHAR(4)` so current zero-padding is preserved with room to grow.
+- `illumination_type_id` remains the numeric code `1`, `2`, or `3`; do not invent labels that the source does not define.
+- Retain nullable `production_rate_card` as a decimal monetary value for future use.
+- Status, environment, display type, size class, and pricing grade are application enums stored as strings and constrained by the database. Do not use MariaDB native enum columns.
+- Postcode components and normalized postcode search values are derived rather than independently editable.
+- Do not persist the unreliable CSV `location_id` or its duplicated latitude-first `location` text.
+- Defer prototype-only physical dimensions, orientation, slot duration, and plays-per-minute until a feature requires them.
+
 ### 2026-11-28 — Search architecture
 
 **Status:** Accepted

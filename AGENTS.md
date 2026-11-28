@@ -4,7 +4,7 @@ Frame inventory service for out-of-home (OOH) media. Required features: add a fr
 ## Starting state
 - `src/backend` is a bare Spring Boot 3.5, Java 21, Gradle application. It exposes only `GET /api/health`, has web and Actuator dependencies, and has one context-load test. It has no domain or persistence implementation.
 - `src/frontend` is a React 19, Vite, TypeScript application. It only calls `/api/health`; the design system and feature UI are not integrated. It has lint and build scripts but no test runner yet.
-- `docker-compose.yml` starts the frontend, backend, MongoDB, MariaDB, OpenSearch, and OpenSearch Dashboards. None of the data services is connected to the application. The supplied services are options, not architecture decisions.
+- `docker-compose.yml` starts the frontend, backend, MariaDB, and OpenSearch. MariaDB and OpenSearch reflect accepted architecture decisions, but the backend is not connected to them yet.
 - The product design system is under `design-system/`. The legacy data extract is `data/inventory_frame.csv`.
 - The completed stack must run with `docker compose up --build`.
 
