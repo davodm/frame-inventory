@@ -1,0 +1,6 @@
+now the error audit. against the running stack, trigger every error we have: 400, 404, 412, 428, 413, 422 for a bad csv header, 503 for search, and a 500 by stopping mariadb. show me every response body. I want the same problem shape everywhere, the traceId matching the X-Request-Id I got back, and no stack traces, sql or class names leaking. only fix what's actually broken, then update [TEST-COVERAGE.md](docs/TEST-COVERAGE.md)
+
+---
+
+do a commit for the changes, let's go next.
+I ran aislop on the repo, it scored 87 with no slop or duplication, just complexity warnings. the main ones are JpaFrameStore (593 lines, importGroup is \~130) and CsvFrameReader (661 lines). let's do a cleanup that doesn't change behaviour, on those two only: break importGroup into small named steps or its own class, and split CsvFrameReader into header validation, row mapping and link grouping. no logic changes, same public API, all tests green. show me the split you're planning before moving any code. leave FrameSnapshot alone (it's a record) and the profile script too.
