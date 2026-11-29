@@ -53,8 +53,7 @@ class ImportFileStorage {
         try {
             Files.deleteIfExists(file);
         } catch (IOException exception) {
-            LOGGER.warn("Could not delete staged import file {}; startup recovery will retry",
-                    file.getFileName());
+            LOGGER.warn("Could not delete staged import file. Startup recovery will retry");
         }
     }
 

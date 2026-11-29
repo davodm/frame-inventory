@@ -37,17 +37,23 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Repository
 class JpaFrameStore implements FrameStore {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(JpaFrameStore.class);
     private static final int MAX_BATCH_SIZE = 500;
+    private static final String LINK_FIELD = "linkedFrameIds";
 
     private final FrameJpaRepository frameRepository;
     private final FormatDefinitionJpaRepository formatDefinitionRepository;
@@ -354,9 +360,25 @@ class JpaFrameStore implements FrameStore {
     private FrameChangeEntity changeEvent(
             FrameEntity entity, FrameChangeType type, FrameChangeDraft draft, Instant changedAt,
             List<FieldChange> changes) {
+        long businessId = entity.getFrameId();
+        long version = entity.getVersion();
+        List<String> fields = changes.stream()
+                .map(FieldChange::field)
+                .map(field -> field.startsWith(LINK_FIELD + ".") ? LINK_FIELD : field)
+                .distinct().toList();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                LOGGER.atInfo()
+                        .addKeyValue("frameId", businessId)
+                        .addKeyValue("version", version)
+                        .addKeyValue("changedFields", fields)
+                        .log("Frame changed");
+            }
+        });
         return new FrameChangeEntity(
                 entity,
-                entity.getVersion(),
+                version,
                 type,
                 draft.source(),
                 draft.actor(),
@@ -527,7 +549,7 @@ class JpaFrameStore implements FrameStore {
 
     private static FieldChange linkChange(long peerId, boolean added) {
         String value = Long.toString(peerId);
-        String field = "linkedFrameIds." + value;
+        String field = LINK_FIELD + "." + value;
         return new FieldChange(field, ChangeDetector.labelFor(field), added ? null : value, added ? value : null);
     }
 

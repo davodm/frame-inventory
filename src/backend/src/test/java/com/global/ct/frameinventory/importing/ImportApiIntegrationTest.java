@@ -2,6 +2,7 @@ package com.global.ct.frameinventory.importing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -17,9 +18,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,6 +33,7 @@ import org.springframework.test.web.servlet.MvcResult;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class ImportApiIntegrationTest extends MariaDbIntegrationTest {
 
     private static final long FIRST_VALID_ID = 2_200_001_001L;
@@ -107,15 +112,16 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
     }
 
     @Test
-    void completesWithErrorsWhileCommittingIndependentValidRows() throws Exception {
+    void completesWithErrorsWhileCommittingIndependentValidRows(CapturedOutput output) throws Exception {
         long validId = 2_200_002_001L;
         long unusedReservedId = 3_900_000_001L;
         String csv = fixture()
                 .replace("1234925700", Long.toString(validId))
                 .replace("2000110255", Long.toString(unusedReservedId));
 
-        long jobId = jobId(submit(csv, "partial.csv")
-                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
+        String privateFilename = "private-import-filename-for-log-check.csv";
+        var response = submit(csv, privateFilename).andExpect(status().isAccepted()).andReturn().getResponse();
+        long jobId = jobId(response.getContentAsString());
         ImportJob completed = awaitTerminal(jobId);
 
         assertThat(completed.status()).isEqualTo(ImportJobStatus.COMPLETED_WITH_ERRORS);
@@ -132,6 +138,18 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
         });
         assertThat(frames.findByFrameId(validId)).isPresent();
         assertThat(frames.findByFrameId(unusedReservedId)).isEmpty();
+        await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
+            var lines = output.getAll().lines().filter(line -> line.contains("\"message\":\"Import job finished\"")
+                    && line.contains("\"importJobId\":\"" + jobId + "\"")).toList();
+            assertThat(lines).hasSize(1);
+            var entry = objectMapper.readTree(lines.getFirst());
+            assertThat(entry.path("requestId").asText()).isEqualTo(response.getHeader("X-Request-ID"));
+            assertThat(entry.path("status").asText()).isEqualTo("COMPLETED_WITH_ERRORS");
+            assertThat(entry.path("createdRows").asInt()).isEqualTo(1);
+            assertThat(entry.path("invalidRows").asInt()).isEqualTo(1);
+            assertThat(entry.path("durationMs").isNumber()).isTrue();
+            assertThat(output.getAll()).doesNotContain(privateFilename, "Lookers Tower A40");
+        });
     }
 
     @Test

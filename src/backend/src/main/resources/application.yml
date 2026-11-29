@@ -35,6 +35,9 @@ management:
         include: health,info,metrics
 
 logging:
+  structured:
+    format:
+      console: ecs
   level:
     # MVC debug output can include request bodies and raw exception messages.
     org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO

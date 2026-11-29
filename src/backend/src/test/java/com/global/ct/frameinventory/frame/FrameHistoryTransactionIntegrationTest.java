@@ -17,11 +17,14 @@ import java.util.Locale;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -36,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(FrameHistoryTransactionIntegrationTest.SqlCaptureConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class FrameHistoryTransactionIntegrationTest extends MariaDbIntegrationTest {
 
     @Autowired
@@ -54,24 +58,33 @@ class FrameHistoryTransactionIntegrationTest extends MariaDbIntegrationTest {
     private SqlCapture sql;
 
     @Test
-    void commitsOneEditAndItsMatchingHistoryRow() throws Exception {
+    void commitsOneEditAndItsMatchingHistoryRow(CapturedOutput output) throws Exception {
         CreatedFrame frame = createFrame();
         assertState(frame, "Original", 0, 1);
 
-        edit(frame, "Edited").andExpect(status().isOk());
+        String privateDescription = "private-frame-description-for-log-check";
+        edit(frame, privateDescription).andExpect(status().isOk());
 
-        assertState(frame, "Edited", 1, 2);
+        assertState(frame, privateDescription, 1, 2);
         mvc.perform(get(frame.path() + "/history"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].frameVersion").value(1))
                 .andExpect(jsonPath("$.items[0].actor").value("frame-editor"))
                 .andExpect(jsonPath("$.items[0].fieldChanges.length()").value(1))
                 .andExpect(jsonPath("$.items[0].fieldChanges[0].from").value("Original"))
-                .andExpect(jsonPath("$.items[0].fieldChanges[0].to").value("Edited"));
+                .andExpect(jsonPath("$.items[0].fieldChanges[0].to").value(privateDescription));
+        var events = changeLogs(output);
+        assertThat(events).hasSize(2);
+        var edit = json.readTree(events.getLast());
+        assertThat(edit.path("log").path("level").asText()).isEqualTo("INFO");
+        assertThat(edit.path("frameId").asLong()).isEqualTo(frame.id());
+        assertThat(edit.path("version").asLong()).isEqualTo(1);
+        assertThat(edit.path("changedFields")).containsExactly(json.getNodeFactory().textNode("description"));
+        assertThat(output.getAll()).doesNotContain(privateDescription);
     }
 
     @Test
-    void rollsBackTheEditAndFlushedHistoryOnFailure() throws Exception {
+    void rollsBackTheEditAndFlushedHistoryOnFailure(CapturedOutput output) throws Exception {
         CreatedFrame frame = createFrame();
         StoredState original = readState(frame);
         TransactionTemplate transaction = new TransactionTemplate(transactions);
@@ -93,6 +106,11 @@ class FrameHistoryTransactionIntegrationTest extends MariaDbIntegrationTest {
 
         assertThat(readState(frame)).isEqualTo(original);
         assertState(frame, "Original", 0, 1);
+        assertThat(changeLogs(output)).hasSize(1);
+    }
+
+    private static List<String> changeLogs(CapturedOutput output) {
+        return output.getAll().lines().filter(line -> line.contains("\"message\":\"Frame changed\"")).toList();
     }
 
     @Test

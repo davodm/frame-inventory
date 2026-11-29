@@ -196,9 +196,8 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpectedFailure(Exception exception) {
-        String traceId = MDC.get(RequestCorrelationFilter.MDC_KEY);
         StackTraceElement[] stack = exception.getStackTrace();
-        logger.error("Unexpected API failure " + traceId + " " + exception.getClass().getName()
+        logger.error("Unexpected API failure " + exception.getClass().getName()
                 + (stack.length > 0 ? " at " + stack[0] : ""));
         return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
                 "Internal server error", "An unexpected error prevented the request from completing.");

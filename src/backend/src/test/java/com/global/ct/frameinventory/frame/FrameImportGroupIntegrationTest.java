@@ -8,12 +8,16 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 
 @SpringBootTest
+@ExtendWith(OutputCaptureExtension.class)
 class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
 
     private static final Set<String> FORMAT_CODES = Set.of("D6");
@@ -25,7 +29,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Test
-    void createsAConnectedPairAndTheirHistoryAtomically() {
+    void createsAConnectedPairAndTheirHistoryAtomically(CapturedOutput output) {
         long firstId = 2_100_000_001L;
         long secondId = 2_100_000_002L;
         long jobId = importJobId();
@@ -62,6 +66,9 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                     new FieldChange("status", "Status", null, "LIVE"),
                     new FieldChange("linkedFrameIds." + secondId, "Linked frame", null, Long.toString(secondId)));
         });
+        var events = output.getAll().lines().filter(line -> line.contains("\"message\":\"Frame changed\"")).toList();
+        assertThat(events).hasSize(2).allSatisfy(line ->
+                assertThat(line).contains("\"linkedFrameIds\"").doesNotContain("linkedFrameIds."));
     }
 
     @Test

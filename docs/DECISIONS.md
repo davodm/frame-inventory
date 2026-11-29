@@ -308,8 +308,8 @@ Run the backend tests and the frontend lint, build, and tests for changes in tho
 
 **Logs and request correlation**
 
-- Write one structured API completion event with method, route template, status, elapsed time, request ID, and a stable error code when applicable. Log Import Job acceptance, start, and terminal outcome with job ID, elapsed time, and aggregate counts. Log search rebuild start, publication, failure, and recovery. Rate-limit recurring retry messages.
-- Exclude personal data, `X-User` values, credentials, request and response bodies, CSV rows, filenames, raw search terms and query strings, and exception messages that can echo input. Apply these exclusions to nginx access logs as well. Use frame history for actors and field diffs, and Import Job reports for row issues.
+- Use Spring Boot's ECS JSON console logging. Emit one INFO summary when the import worker records a terminal outcome, with job ID, status, processing duration, and aggregate counts. Emit one INFO event for each committed Frame Change with business frame ID, version, and changed field names.
+- Exclude personal data, `X-User` values, credentials, request and response bodies, CSV rows, filenames, field values, raw search terms, query strings, and exception messages that can echo input. nginx access entries contain the method, path, status, and duration. Use frame history for actors and field diffs, and Import Job reports for row issues.
 - Accept an `X-Request-ID` of 1–128 ASCII letters, digits, or the characters `.`, `_`, `:`, and `-`. Generate a UUID when the header is missing or invalid. Echo the ID in the response header and use the same value for `ProblemDetail.traceId` and request MDC. Carry the submission request ID and Import Job ID in the worker MDC for the duration of the job.
 
 **Metrics**

@@ -10,11 +10,13 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.Objects;
+import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -52,6 +54,8 @@ class ImportJobRunner {
     }
 
     void run(long jobId, Path file) {
+        long started = System.nanoTime();
+        ImportJob completed;
         try {
             ImportJob job = jobs.markRunning(jobId, clock.instant());
             Set<String> formatCodes = frames.findFormatCodes();
@@ -97,12 +101,28 @@ class ImportJobRunner {
             ImportJobStatus status = invalidRows.isEmpty()
                     ? ImportJobStatus.SUCCEEDED
                     : ImportJobStatus.COMPLETED_WITH_ERRORS;
-            jobs.complete(jobId, status, clock.instant(), summary(counted));
+            completed = jobs.complete(jobId, status, clock.instant(), summary(counted));
         } catch (IOException | RuntimeException exception) {
-            failSafely(jobId, exception);
+            completed = failSafely(jobId, exception).orElse(null);
         } finally {
             files.delete(file);
         }
+        if (completed != null) {
+            logFinished(completed, Duration.ofNanos(System.nanoTime() - started));
+        }
+    }
+
+    private static void logFinished(ImportJob job, Duration duration) {
+        LOGGER.atInfo()
+                .addKeyValue("status", job.status().name())
+                .addKeyValue("durationMs", duration.toMillis())
+                .addKeyValue("totalRows", job.totalRows())
+                .addKeyValue("createdRows", job.createdRows())
+                .addKeyValue("updatedRows", job.updatedRows())
+                .addKeyValue("unchangedRows", job.unchangedRows())
+                .addKeyValue("invalidRows", job.invalidRows())
+                .addKeyValue("warningCount", job.warningCount())
+                .log("Import job finished");
     }
 
     private List<Frame> findCurrentFrames(List<CsvFrameReader.ValidRow> rows) {
@@ -128,22 +148,23 @@ class ImportJobRunner {
         }
     }
 
-    private void failSafely(long jobId, Exception exception) {
+    private Optional<ImportJob> failSafely(long jobId, Exception exception) {
         String traceId = Objects.requireNonNullElse(MDC.get(RequestCorrelationFilter.MDC_KEY), Long.toString(jobId));
         StackTraceElement[] stack = exception.getStackTrace();
-        LOGGER.error("Import Job {} failed [{}] {}{}", jobId, traceId,
+        LOGGER.error("Import Job {} failed {}{}", jobId,
                 exception.getClass().getName(), stack.length == 0 ? "" : " at " + stack[0]);
         try {
-            jobs.find(jobId)
+            return jobs.find(jobId)
                     .filter(job -> job.status() == ImportJobStatus.PENDING
                             || job.status() == ImportJobStatus.RUNNING)
-                    .ifPresent(job -> jobs.fail(
+                    .map(job -> jobs.fail(
                             jobId,
                             clock.instant(),
                             "Import failed unexpectedly. Reference: " + traceId));
         } catch (RuntimeException failureUpdate) {
-            LOGGER.error("Import Job {} failure state could not be recorded [{}] {}",
-                    jobId, traceId, failureUpdate.getClass().getName());
+            LOGGER.error("Import Job {} failure state could not be recorded {}",
+                    jobId, failureUpdate.getClass().getName());
+            return Optional.empty();
         }
     }
 
