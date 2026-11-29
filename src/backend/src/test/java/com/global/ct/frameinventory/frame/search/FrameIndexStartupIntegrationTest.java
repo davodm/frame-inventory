@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.global.ct.frameinventory.MariaDbIntegrationTest;
 import eu.rekawek.toxiproxy.Proxy;
+import eu.rekawek.toxiproxy.model.ToxicDirection;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,8 @@ class FrameIndexStartupIntegrationTest extends MariaDbIntegrationTest {
     void backendStartsAndPublishesItsFirstIndexWhenOpenSearchRecovers() throws Exception {
         mvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk());
         mvc.perform(get("/actuator/health/search")).andExpect(status().isServiceUnavailable());
+        mvc.perform(get("/api/frames")).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("SEARCH_UNAVAILABLE"));
         var created = mvc.perform(post("/api/frames").contentType(MediaType.APPLICATION_JSON).content("""
                 {"status":"DRAFT","location":{"siteName":"Central"}}
                 """)).andExpect(status().isCreated()).andReturn().getResponse();
@@ -49,11 +52,13 @@ class FrameIndexStartupIntegrationTest extends MariaDbIntegrationTest {
 
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
                 mvc.perform(get("/actuator/health/search")).andExpect(status().isOk()));
-        assertThat(search.browse(10)).extracting(SearchPort.Summary::siteName).containsExactly("Central");
+        assertThat(search.search(SearchPort.Criteria.browse(10)).items()).extracting(SearchPort.Summary::siteName)
+                .containsExactly("Central");
 
         replace(framePath, created.getHeader(HttpHeaders.ETAG), "Central Station", 1);
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                assertThat(search.browse(10)).extracting(SearchPort.Summary::siteName).containsExactly("Central Station"));
+                assertThat(search.search(SearchPort.Criteria.browse(10)).items()).extracting(SearchPort.Summary::siteName)
+                        .containsExactly("Central Station"));
         String currentTag = entityTag(framePath);
 
         proxy.disable();
@@ -79,10 +84,22 @@ class FrameIndexStartupIntegrationTest extends MariaDbIntegrationTest {
         }
 
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
-            assertThat(search.browse(10)).extracting(SearchPort.Summary::frameId)
+            var items = search.search(SearchPort.Criteria.browse(10)).items();
+            assertThat(items).extracting(SearchPort.Summary::frameId)
                     .contains(1_234_925_700L, 2_000_110_255L);
-            assertThat(search.browse(10)).extracting(SearchPort.Summary::siteName).contains("Central Interchange");
+            assertThat(items).extracting(SearchPort.Summary::siteName).contains("Central Interchange");
         });
+
+        var latency = proxy.toxics().latency("slow-frames-search", ToxicDirection.DOWNSTREAM, 4000);
+        try {
+            long start = System.nanoTime();
+            mvc.perform(get("/api/frames")).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.code").value("SEARCH_UNAVAILABLE"));
+            assertThat(Duration.ofNanos(System.nanoTime() - start))
+                    .isBetween(Duration.ofMillis(1700), Duration.ofMillis(3500));
+        } finally {
+            latency.remove();
+        }
     }
 
     private String entityTag(String framePath) throws Exception {

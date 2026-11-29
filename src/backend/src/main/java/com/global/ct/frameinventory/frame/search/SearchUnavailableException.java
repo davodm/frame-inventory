@@ -6,7 +6,7 @@ public final class SearchUnavailableException extends RuntimeException {
         super("Search is temporarily unavailable");
     }
 
-    SearchUnavailableException(Throwable cause) {
+    public SearchUnavailableException(Throwable cause) {
         super("Search is temporarily unavailable", cause);
     }
 }

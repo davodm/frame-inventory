@@ -56,7 +56,7 @@ public record FrameWriteInput(
             @Min(Long.MIN_VALUE) @Max(Long.MAX_VALUE) BigInteger inventorySiteNo,
             @Size(max = 128) String siteName,
             @Size(max = 255) String address,
-            @Size(max = 64) String region,
+            @Size(max = MAX_REGION_LENGTH) String region,
             @Size(max = 2)
             @Pattern(regexp = "(?s).*(?<! )", message = "must not end with a space") String countryCode,
             @Size(max = 128) String town,
@@ -65,6 +65,8 @@ public record FrameWriteInput(
             FrameEnvironment environment,
             @PositiveOrZero @Max(Integer.MAX_VALUE) BigInteger distanceToClosestSchool,
             @Size(max = 4) String panelNumber) {
+
+        static final int MAX_REGION_LENGTH = 64;
 
         static Location empty() {
             return new Location(null, null, null, null, null, null, null, null, null, null, null, null);

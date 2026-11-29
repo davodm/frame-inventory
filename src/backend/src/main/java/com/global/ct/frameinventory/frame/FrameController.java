@@ -4,8 +4,10 @@ import com.global.ct.frameinventory.common.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.net.URI;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -26,11 +28,24 @@ import org.springframework.web.bind.annotation.RestController;
 class FrameController {
 
     private final FrameService frames;
+    private final FrameSearchService search;
     private final CurrentUser currentUser;
 
-    FrameController(FrameService frames, CurrentUser currentUser) {
+    FrameController(FrameService frames, CurrentUser currentUser, FrameSearchService search) {
         this.frames = frames;
         this.currentUser = currentUser;
+        this.search = search;
+    }
+
+    @GetMapping
+    FrameSearchResponse search(
+            @RequestParam(name = "q", required = false) @Size(max = FrameSearchParameters.MAX_QUERY_LENGTH) String q,
+            @RequestParam(name = "limit", required = false) @Min(1) @Max(FrameSearchParameters.MAX_LIMIT) Integer limit,
+            @RequestParam(name = "minSchoolDistance", required = false) @PositiveOrZero Integer minSchoolDistance,
+            @RequestParam(name = "maxSchoolDistance", required = false) @PositiveOrZero Integer maxSchoolDistance,
+            @RequestParam MultiValueMap<String, String> params) {
+        var query = FrameSearchParameters.parse(q, limit, minSchoolDistance, maxSchoolDistance, params);
+        return FrameSearchResponse.from(search.search(query));
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)

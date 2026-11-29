@@ -1,6 +1,8 @@
 package com.global.ct.frameinventory.frame;
 
 import com.global.ct.frameinventory.common.CurrentUser;
+import com.global.ct.frameinventory.frame.search.InvalidSearchParameter;
+import com.global.ct.frameinventory.frame.search.SearchUnavailableException;
 import com.global.ct.frameinventory.importing.CsvHeaderValidationException;
 import com.global.ct.frameinventory.importing.ImportFileTooLargeException;
 import com.global.ct.frameinventory.importing.ImportJobNotFoundException;
@@ -130,6 +132,17 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
     @ExceptionHandler(FrameHistoryQuery.InvalidParameterException.class)
     ProblemDetail invalidHistoryParameter(FrameHistoryQuery.InvalidParameterException exception) {
         return invalidQueryParameter(exception.parameter(), exception.getMessage());
+    }
+
+    @ExceptionHandler(InvalidSearchParameter.class)
+    ProblemDetail invalidSearchParameter(InvalidSearchParameter exception) {
+        return invalidQueryParameter(exception.parameter(), exception.getMessage());
+    }
+
+    @ExceptionHandler(SearchUnavailableException.class)
+    ProblemDetail searchUnavailable() {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_UNAVAILABLE",
+                "Search is temporarily unavailable", "Try the search again shortly.");
     }
 
     @ExceptionHandler(ImportFileTooLargeException.class)

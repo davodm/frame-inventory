@@ -16,9 +16,11 @@ import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameWrite;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.opensearch.client.opensearch.OpenSearchClient;
+import org.opensearch.client.opensearch._types.Refresh;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -43,6 +45,10 @@ class FrameIndexRebuildIntegrationTest extends MariaDbIntegrationTest {
         String first = aliasedIndex();
         assertThat(stationNames()).containsExactly("Waterloo", "Paddington");
 
+        openSearch.update(request -> request.index(first).id("10001").doc(Map.of("siteName", "Drifted"))
+                .refresh(Refresh.True), Map.class);
+        assertThat(stationNames()).containsExactly("Drifted", "Paddington");
+
         save(10003, "Victoria");
         rebuildIndex();
 
@@ -52,7 +58,8 @@ class FrameIndexRebuildIntegrationTest extends MariaDbIntegrationTest {
     }
 
     private List<String> stationNames() {
-        return search.browse(100).stream().filter(frame -> frame.frameId() >= 10001 && frame.frameId() <= 10003)
+        return search.search(SearchPort.Criteria.browse(100)).items().stream()
+                .filter(frame -> frame.frameId() >= 10001 && frame.frameId() <= 10003)
                 .map(SearchPort.Summary::siteName).toList();
     }
 
