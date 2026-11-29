@@ -1,0 +1,60 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8JEG1WBEA5P6G6C1CRSC5B4",
+  "session_id": "01a224cd-6640-70e2-ac90-c837365d24ad",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T01:25:16.276379Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    "docs/DECISIONS.md",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/ApiProblemAdvice.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/CreateFrameRequest.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameApiJsonConfiguration.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameController.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameResponse.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameService.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameValidationException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/persistence/FormatDefinitionJpaRepository.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/persistence/JpaFrameStore.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameApiIntegrationTest.java"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "bc94b538f584",
+  "checkpoint_transcript_start": 167,
+  "transcript_lines_at_start": 167,
+  "compact_transcript_start": 23,
+  "token_usage": {
+    "input_tokens": 156,
+    "cache_creation_tokens": 173692,
+    "cache_read_tokens": 7593154,
+    "output_tokens": 36221,
+    "api_call_count": 52
+  },
+  "session_token_usage": {
+    "input_tokens": 398,
+    "cache_creation_tokens": 261870,
+    "cache_read_tokens": 8622534,
+    "output_tokens": 55748,
+    "api_call_count": 72
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 5
+  }
+}

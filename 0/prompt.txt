@@ -1,0 +1,6 @@
+let's plan ahead then for first implementing the create and fetch frames with validation errors and everything around.
+then after test and confirming, implementing edit frames with optimistic locking and doing the tests
+
+---
+
+Please implement the plan.

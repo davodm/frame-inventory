@@ -1,0 +1,50 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8JEG1WBEA5P6G6C1CRSC5B4",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "docs/DECISIONS.md",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/ApiProblemAdvice.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/CreateFrameRequest.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameApiJsonConfiguration.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameController.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameResponse.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameService.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameValidationException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/persistence/FormatDefinitionJpaRepository.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/persistence/JpaFrameStore.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameApiIntegrationTest.java"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 156,
+    "cache_creation_tokens": 173692,
+    "cache_read_tokens": 7593154,
+    "output_tokens": 36221,
+    "api_call_count": 52
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
