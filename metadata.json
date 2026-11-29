@@ -1,0 +1,70 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8MD0DYBXDQF6FRDSFG28XW8",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 3,
+  "files_touched": [
+    "INSTRUCTIONS.md",
+    "docs/DECISIONS.md",
+    "src/frontend/src/App.test.tsx",
+    "src/frontend/src/App.tsx",
+    "src/frontend/src/components/FrameNotFound.tsx",
+    "src/frontend/src/components/PageHead.tsx",
+    "src/frontend/src/components/Rail.tsx",
+    "src/frontend/src/components/RequestError.tsx",
+    "src/frontend/src/components/Timeline.tsx",
+    "src/frontend/src/components/Topbar.tsx",
+    "src/frontend/src/framePresentation.ts",
+    "src/frontend/src/frameQueries.ts",
+    "src/frontend/src/frameRoutes.ts",
+    "src/frontend/src/index.css",
+    "src/frontend/src/main.tsx",
+    "src/frontend/src/pages/FrameDetailPage.tsx",
+    "src/frontend/src/pages/FrameFormPage.tsx",
+    "src/frontend/src/pages/FrameHistory.tsx",
+    "src/frontend/src/pages/FramesPage.tsx",
+    "src/frontend/src/pages/ImportPage.tsx",
+    "src/frontend/src/pages/frameFormValues.ts",
+    "src/frontend/src/pages/frameSearchParams.ts",
+    "src/frontend/src/pages/recentImports.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 3603,
+    "cache_creation_tokens": 126471,
+    "cache_read_tokens": 13845893,
+    "output_tokens": 64399,
+    "api_call_count": 54,
+    "subagent_tokens": {
+      "input_tokens": 190588,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 1921109,
+      "output_tokens": 12234,
+      "api_call_count": 33
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 4,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 5,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

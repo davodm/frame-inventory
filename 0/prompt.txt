@@ -1,0 +1,43 @@
+let's go next, so based on front-end approach we have. so to complete the front-end we have to:
+
+-part1:
+
+1. build FramesPage using GET /api/frames (results plus filter counts) and /api/meta/options for labels.
+2. follow [direction-a.jsx](design-system/direction-a.jsx) DirA_Search for layout and classes: filter sidebar, removable filter chips, table, pagination. Keep filters and page in the URL. debounce search by 300 ms. loading, empty and error states.
+3. test that rows render from a mocked response and that a filter updates the URL.
+
+-part2:
+
+1. build FrameDetailPage: PageHead with frame ID, site name, status chip, an Edit button, and tabs Overview / History.
+2. overview cards: Site & position, Location, Format, Commercials and system IDs (KVGrid), and Recent activity (first 3 history items).
+3. show “Not set” for empty values, and an empty state for an unknown frame (404).
+
+-part3:
+
+1. build FrameFormPage for both /frames/new and /frames/:frameId/edit: sections Identity, Site & position, Location, Format and Status. Frame ID read-only (“Assigned on save” when new).
+2. client checks for required fields and coordinate ranges. Map server field errors onto the matching fields.
+3. on 409, show the conflict banner and keep the user’s input.&#x20;
+4. disable Save when nothing changed.
+5. after create, go to the new frame.
+6. tests: server field-error mapping and the 409 banner.
+
+-part 4:
+
+1. build the History tab with the Timeline component: verb from changeType and source, an import chip linking to /imports?id=…, a filter by source using ?source=, and times shown in Europe/London.
+2. test that diffs render with labels.
+
+-the aim is to complete managing the frame on front-end, so consider all other aspects as it needs
+
+-correct me if i'm wrong on explanations above or direction we have
+
+-do the tests on each part, and review and fix the code if needed, then write the log history in [INSTRUCTIONS.md](INSTRUCTIONS.md) , then do commit
+
+---
+
+yes correct i agree with what you said on corrections and also the import page.
+so for import: file picker with drag-and-drop, a 10 MB check in the browser (correct me if i'm wrong on hard limit), upload with a loading state, the report (four counts, rows-to-fix table, warnings), recent imports, and bad-file errors as a red banner. Test the report rendering.
+\
+
+---
+
+Please implement the plan.
