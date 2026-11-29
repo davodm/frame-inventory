@@ -260,7 +260,7 @@ Use Direction A from the [design system](../design-system/README.md). A filter s
 **User workflows and scope**
 
 - Deliver frame search, add, edit, user-driven CSV upload, and frame history. Keep search text and filters in the URL so returning from a frame restores the search and operators can bookmark or share it. Give CSV upload a visible entry point and show the job outcome, row counts, and reported issues, including partial success.
-- Share one sectioned form between add and edit, with Basics, Location and site, Format, and Commercial sections. Use **Create draft** and **Save changes** as the respective actions. Display status as read-only and show the status reason field when the existing status requires it. Drafts can be incomplete, and routine edits can jump directly to the relevant section. The prototype's five-step wizard adds navigation and a review step without a corresponding lifecycle transition.
+- Share one sectioned form between add and edit, with Identity, Site and position, Location, Format, Commercials, and Status sections. Use **Create draft** and **Save changes** as the respective actions. Display status as read-only and require a reason for Pending, Maintenance, and Blocked. Drafts can be incomplete, and routine edits can jump directly to the relevant section. The prototype's five-step wizard adds navigation and a review step without a corresponding lifecycle transition.
 - Defer the map view, master data screens, external-ID editing, and saved-search management. Keep location details and read-only external references on frame detail, and keep external-reference values searchable. Use `/api/meta/options` for format choices and region and town suggestions. Carry existing external references in the full edit payload because an empty list clears them.
 
 **Server state, form state, and validation**
@@ -269,6 +269,10 @@ Use Direction A from the [design system](../design-system/README.md). A filter s
 - Preserve 64-bit integer values on JSON reads and writes. Use `number` for safe integers and `bigint` for larger values in the frontend. Both use numeric JSON tokens on the wire. Use decimal strings for route IDs.
 - After a save, show authoritative frame detail while the search projection catches up. Use the detail response's `ETag` for `If-Match` and fetch the frame again after a successful edit to obtain its current `ETag`. On `412 Precondition Failed`, preserve unsaved values so the operator can review the current frame before retrying.
 - Use controlled inputs for the shared form's fixed field set. A form library would become useful if dynamic fields or tracking touched and changed fields became substantial. Give immediate feedback for simple input errors such as an incomplete coordinate pair. The backend owns field and business validation. Display `ProblemDetail` field errors next to the corresponding inputs and show other failures at form level.
+
+**Recent imports**
+
+Keep the ten most recent accepted CSV submissions from this browser in local storage. Store the job ID, filename, and submission time. Use the job-by-ID API for the current report, including for links from frame history. This keeps the recent list available after a reload using the existing import API.
 
 **Audit attribution**
 

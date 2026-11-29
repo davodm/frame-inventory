@@ -7,6 +7,7 @@ import { Icon } from './Icon'
 export interface Breadcrumb {
   label: string
   to?: string
+  state?: unknown
 }
 
 interface TopbarProps {
@@ -51,10 +52,10 @@ export function Topbar({ crumbs, actingUser, onActingUserChange }: TopbarProps) 
   return (
     <header className="topbar">
       <nav className="crumbs" aria-label="Breadcrumb">
-        {crumbs.map(({ label, to }, index) => (
+        {crumbs.map(({ label, to, state }, index) => (
           <Fragment key={to ?? label}>
             {index > 0 && <span className="sep" aria-hidden="true">/</span>}
-            {to ? <Link to={to}>{label}</Link> : <span className="here" aria-current="page">{label}</span>}
+            {to ? <Link to={to} state={state}>{label}</Link> : <span className="here" aria-current="page">{label}</span>}
           </Fragment>
         ))}
       </nav>

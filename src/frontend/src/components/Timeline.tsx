@@ -1,9 +1,10 @@
+import { Link, useLocation } from 'react-router'
 import type { FrameHistoryItem } from '../api/frames'
+import { formatLondonTime } from '../framePresentation'
 import { Icon } from './Icon'
 
-const timestamp = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
-
 export function Timeline({ items }: { items: readonly FrameHistoryItem[] }) {
+  const { state } = useLocation()
   return (
     <ol className="timeline">
       {items.map((item) => {
@@ -16,16 +17,19 @@ export function Timeline({ items }: { items: readonly FrameHistoryItem[] }) {
                 {created ? 'created the frame' : 'updated the frame'}
                 {item.source === 'CSV_IMPORT' ? ' by CSV import' : ''}
               </span>
-              <time className="when" dateTime={item.changedAt}>{timestamp.format(new Date(item.changedAt))}</time>
+              {item.importJobId !== null && (
+                <Link className="chip primary" to={`/imports?id=${item.importJobId}`} state={state}>Import job {String(item.importJobId)}</Link>
+              )}
+              <time className="when" dateTime={item.changedAt}>{formatLondonTime(item.changedAt)}</time>
             </div>
             {item.fieldChanges.length > 0 && (
               <div className="tl-body">
                 {item.fieldChanges.map((change) => (
                   <div className="diff-row" key={change.field}>
                     <span className="field-name">{change.label}</span>
-                    <span className="from">{change.from ?? '—'}</span>
+                    <span className="from">{change.from === '' ? <em>Empty text</em> : change.from ?? 'Not set'}</span>
                     <span className="arrow"><Icon name="chev" /></span>
-                    <span className="to">{change.to ?? '—'}</span>
+                    <span className="to">{change.to === '' ? <em>Empty text</em> : change.to ?? 'Not set'}</span>
                   </div>
                 ))}
               </div>

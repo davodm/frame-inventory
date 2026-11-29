@@ -125,3 +125,12 @@ containing their solution. The repository must include:
 There is no fixed deadline; we recommend timeboxing the exercise to a few
 focused sessions rather than open-ended work. If something blocks progress,
 note it in the README rather than over-investing time on it.
+
+## Implementation history
+
+### 2026-11-29 — Frame inventory frontend
+
+- Implemented Direction A search with server facets, URL filters, and cursor pagination. Added frame overview and history, and a shared draft-create and edit form. A stale edit returns `412 Precondition Failed` and preserves the operator's input.
+- Added CSV selection and drag-and-drop with a 10 MiB file limit, upload status, job polling, outcome counts, row errors and warnings, and browser-local recent imports. History links open the corresponding import report.
+- Review fixes covered fresh edit validators, resumed polling after a transient report failure, coordinate feedback, search text during debounce, and the distinction between empty and missing audit values.
+- Frontend lint, build, and all 42 tests passed. Browser smoke checks on an isolated Compose stack covered bad CSV feedback, search, create, edit, history, and the history-to-report link. The supplied CSV created 1,000 frames with zero invalid rows or warnings. A repeat import reported all 1,000 rows unchanged.
