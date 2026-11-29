@@ -1,0 +1,21 @@
+this is a take-home exercise and we are in the middle of building the project.
+compare three ways to build the frame audit trail: our own frame_change table with field-level diffs written in the same transaction, hibernate Envers, and database triggers. judge them on: matching the prototype timeline (field, from, to, who, when), import attribution, transactions, testability and how easy each is to explain.
+and at the end recommend one.
+
+---
+
+I agree, add a decision “History design” to docs/DECISIONS.md in the same format as the existing entries, based on the exploration above and my decision. Name the alternatives we rejected and when to revisit.
+
+---
+
+let's plan ahead to to:
+
+1. create and implement ChangeDetector: given two FrameSnapshot records, return FieldChange(field, label, from, to) using an explicit, ordered field list with human labels (no reflection) + unit tests
+2. use ChangeDetector in FrameService and ImportService so every create and real update writes one frame_change row in the same transaction, and a no-op edit writes nothing.
+3. read the acting user from X-User (default "anonymous", max 100 chars) via CurrentUser
+4. add api route GET /api/frames/{frameId}/history (newest first, optional ?source=UI|CSV_IMPORT)
+5. do the tests, and show me evidence, from SQL logs or a test, that an edit updates the frame and inserts frame_change in one transaction, that a failure rolls back both, and a no-op edit writes nothing.
+
+---
+
+Please implement the plan.
