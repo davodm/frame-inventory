@@ -1,10 +1,12 @@
 # Frame Inventory
 
-Monorepo scaffold for the frame-inventory take-home exercise. Bring the whole stack up with one command:
+From the repository root, start the frame-inventory stack with Docker Compose.
 
 ```bash
 docker compose up --build
 ```
+
+Open <http://127.0.0.1:3000> once the services are healthy. The first build downloads the base images and application dependencies. The direct API is available at <http://127.0.0.1:8080/api/health>.
 
 ## Modules
 
@@ -50,13 +52,13 @@ Compose leaves container memory limits unset. The Spring Boot and OpenSearch max
 
 ## Smoke test
 
-Once the stack is up:
-
-- Open <http://localhost:3000> &mdash; the page calls `/api/health` and prints the JSON response.
-- Hit the backend directly: <http://localhost:8080/api/health>.
-- Check `/actuator/health/search` for search readiness, then try `/api/frames?q=Waterloo&limit=20`. Search returns `503` until OpenSearch can serve the frame index. Frame writes, imports, detail, and history use MariaDB throughout.
+1. Check service health with `docker compose ps`. Check [backend readiness](http://127.0.0.1:8080/actuator/health/readiness) and [search readiness](http://127.0.0.1:8080/actuator/health/search). Search returns `503` until the first index is ready. Writes, imports, detail, and history use MariaDB throughout.
+2. In the UI, open **Import CSV**, select [inventory_frame.csv](data/inventory_frame.csv), and upload it. Expect 1,000 created rows on a fresh database and 1,000 unchanged rows if you immediately upload the same file again.
+3. Open **Frames**, search for **Waterloo**, and open a result. View its history and reload that page to check the direct browser route. Create a draft, edit it, and verify the new history entry.
 
 The backend rebuilds the search index in the background on startup. To repair the projection, restart the backend. The new index replaces the active one after verification. Inspect `/actuator/metrics/frame.search.unavailable` for failed search requests.
+
+The stack was verified on fresh ARM64 volumes, including proxy request limits, search recovery, browser reloads, and the debug overlay. The live test used alternate loopback ports to leave existing services running. The checked-in port mappings were verified with `docker compose config`. All base images publish AMD64 variants, but the local Docker VM returned an executable-format error when running AMD64 containers, so AMD64 runtime verification remains open.
 
 ## Running modules without Docker
 
