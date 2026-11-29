@@ -71,10 +71,19 @@ public final class CsvFrameReader {
 
     private final Validator validator;
     private final ExistingFrameLookup existingFrameLookup;
+    private final KnownFormatLookup knownFormatLookup;
 
     public CsvFrameReader(Validator validator, ExistingFrameLookup existingFrameLookup) {
+        this(validator, existingFrameLookup, formatCodes -> formatCodes);
+    }
+
+    public CsvFrameReader(
+            Validator validator,
+            ExistingFrameLookup existingFrameLookup,
+            KnownFormatLookup knownFormatLookup) {
         this.validator = Objects.requireNonNull(validator, "validator");
         this.existingFrameLookup = Objects.requireNonNull(existingFrameLookup, "existingFrameLookup");
+        this.knownFormatLookup = Objects.requireNonNull(knownFormatLookup, "knownFormatLookup");
     }
 
     public Result read(InputStream source) throws IOException {
@@ -96,6 +105,7 @@ public final class CsvFrameReader {
                     .map(record -> mapRow(record, headers.size(), headerIndexes))
                     .toList();
             applyDuplicateIdRule(drafts);
+            applyFormatRule(drafts);
             Set<Long> existingFrameIds = findExistingFrameIds(drafts);
             applyReservedRangeRule(drafts, existingFrameIds);
             applyLinkRules(drafts, existingFrameIds);
@@ -192,6 +202,22 @@ public final class CsvFrameReader {
             return Set.of();
         }
         return Set.copyOf(existingFrameLookup.findExisting(Set.copyOf(candidateIds)));
+    }
+
+    private void applyFormatRule(List<RowDraft> drafts) {
+        Set<String> requested = drafts.stream()
+                .map(draft -> draft.validValue)
+                .filter(Objects::nonNull)
+                .map(row -> row.input().format().formatCode())
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Set<String> known = Set.copyOf(knownFormatLookup.findKnown(requested));
+        drafts.stream()
+                .filter(draft -> draft.validValue != null)
+                .filter(draft -> draft.validValue.input().format().formatCode() != null)
+                .filter(draft -> !known.contains(draft.validValue.input().format().formatCode()))
+                .forEach(draft -> draft.issue(
+                        "format", "UNKNOWN_FORMAT", "must identify an existing format definition"));
     }
 
     private static void applyReservedRangeRule(List<RowDraft> drafts, Set<Long> existing) {
@@ -432,6 +458,10 @@ public final class CsvFrameReader {
 
     public interface ExistingFrameLookup {
         Set<Long> findExisting(Set<Long> candidateIds);
+    }
+
+    public interface KnownFormatLookup {
+        Set<String> findKnown(Set<String> candidateCodes);
     }
 
     public record Result(List<RowResult> rows, List<LinkGroup> linkGroups) {

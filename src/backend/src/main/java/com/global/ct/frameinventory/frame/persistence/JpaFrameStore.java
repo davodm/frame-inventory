@@ -6,6 +6,12 @@ import com.global.ct.frameinventory.frame.FrameAlreadyExistsException;
 import com.global.ct.frameinventory.frame.FrameChange;
 import com.global.ct.frameinventory.frame.FrameChangeDraft;
 import com.global.ct.frameinventory.frame.FrameChangeType;
+import com.global.ct.frameinventory.frame.FrameFieldChanges;
+import com.global.ct.frameinventory.frame.FrameImportCandidate;
+import com.global.ct.frameinventory.frame.FrameImportConflictException;
+import com.global.ct.frameinventory.frame.FrameImportGroup;
+import com.global.ct.frameinventory.frame.FrameImportOutcome;
+import com.global.ct.frameinventory.frame.FrameImportResult;
 import com.global.ct.frameinventory.frame.FrameNotFoundException;
 import com.global.ct.frameinventory.frame.FrameOptions;
 import com.global.ct.frameinventory.frame.FrameStore;
@@ -18,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -109,6 +116,236 @@ class JpaFrameStore implements FrameStore {
         return mapper.toDomain(entity, frame.linkedFrameIds());
     }
 
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public FrameImportResult importGroup(FrameImportGroup group) {
+        Map<Long, FrameImportCandidate> candidates = group.candidates().stream()
+                .sorted(java.util.Comparator.comparingLong(FrameImportCandidate::frameId))
+                .collect(Collectors.toMap(
+                        FrameImportCandidate::frameId,
+                        Function.identity(),
+                        (first, ignored) -> first,
+                        LinkedHashMap::new));
+        Set<Long> candidateIds = candidates.keySet();
+
+        List<FrameEntity> beforeLockEntities = frameRepository.findAggregatesByFrameIds(candidateIds);
+        Map<Long, Set<Long>> beforeLockLinks = linksByBusinessId(beforeLockEntities);
+        Set<Long> relatedIds = new TreeSet<>(candidateIds);
+        candidates.values().stream()
+                .flatMap(candidate -> candidate.linkedFrameIds().stream())
+                .forEach(relatedIds::add);
+        beforeLockLinks.values().forEach(relatedIds::addAll);
+
+        Set<Long> existingRelatedIds = frameRepository.findByFrameIdIn(relatedIds).stream()
+                .map(FrameEntity::getFrameId)
+                .collect(Collectors.toCollection(TreeSet::new));
+        for (long frameId : existingRelatedIds) {
+            frameRepository.lockVersionByFrameId(frameId)
+                    .orElseThrow(() -> new FrameNotFoundException(frameId));
+        }
+
+        List<FrameEntity> existingEntities = frameRepository.findAggregatesByFrameIds(existingRelatedIds);
+        Map<Long, FrameEntity> entities = existingEntities.stream()
+                .collect(Collectors.toMap(FrameEntity::getFrameId, Function.identity()));
+        Map<Long, Set<Long>> currentLinks = linksByBusinessId(existingEntities);
+        for (long candidateId : candidateIds) {
+            if (!beforeLockLinks.getOrDefault(candidateId, Set.of())
+                    .equals(currentLinks.getOrDefault(candidateId, Set.of()))) {
+                throw new FrameImportConflictException();
+            }
+        }
+
+        for (FrameImportCandidate candidate : candidates.values()) {
+            for (long linkedId : candidate.linkedFrameIds()) {
+                if (!candidates.containsKey(linkedId) && !entities.containsKey(linkedId)) {
+                    throw new FrameNotFoundException(linkedId);
+                }
+            }
+        }
+
+        Map<Long, Set<Long>> finalLinks = mutableLinks(currentLinks, relatedIds);
+        for (FrameImportCandidate candidate : candidates.values()) {
+            long frameId = candidate.frameId();
+            Set<Long> previous = new HashSet<>(finalLinks.getOrDefault(frameId, Set.of()));
+            for (long peerId : previous) {
+                finalLinks.computeIfAbsent(peerId, ignored -> new HashSet<>()).remove(frameId);
+            }
+            Set<Long> desired = new HashSet<>(candidate.linkedFrameIds());
+            finalLinks.put(frameId, desired);
+            for (long peerId : desired) {
+                finalLinks.computeIfAbsent(peerId, ignored -> new HashSet<>()).add(frameId);
+            }
+        }
+
+        Map<Long, Frame> currentFrames = existingEntities.stream()
+                .collect(Collectors.toMap(
+                        FrameEntity::getFrameId,
+                        entity -> mapper.toDomain(
+                                entity, currentLinks.getOrDefault(entity.getFrameId(), Set.of()))));
+        Map<Long, Frame> desiredFrames = new HashMap<>();
+        Map<Long, List<FieldChange>> changesByFrameId = new HashMap<>();
+        Map<Long, FrameImportOutcome> outcomes = new LinkedHashMap<>();
+        Set<Long> newlyCreatedIds = new HashSet<>();
+
+        for (FrameImportCandidate candidate : candidates.values()) {
+            Frame current = currentFrames.get(candidate.frameId());
+            Frame desired = desiredFrame(candidate, current, group.changedAt(),
+                    finalLinks.getOrDefault(candidate.frameId(), Set.of()));
+            desiredFrames.put(candidate.frameId(), desired);
+            List<FieldChange> changes = current == null
+                    ? new ArrayList<>(FrameFieldChanges.created(desired))
+                    : new ArrayList<>(FrameFieldChanges.between(current, desired));
+            changes.addAll(linkChanges(
+                    current == null ? Set.of() : current.linkedFrameIds(), desired.linkedFrameIds()));
+            if (current == null) {
+                outcomes.put(candidate.frameId(), FrameImportOutcome.CREATED);
+                newlyCreatedIds.add(candidate.frameId());
+                changesByFrameId.put(candidate.frameId(), changes);
+            } else if (changes.isEmpty()) {
+                outcomes.put(candidate.frameId(), FrameImportOutcome.UNCHANGED);
+            } else {
+                outcomes.put(candidate.frameId(), FrameImportOutcome.UPDATED);
+                changesByFrameId.put(candidate.frameId(), changes);
+            }
+        }
+
+        for (Frame current : currentFrames.values()) {
+            if (candidates.containsKey(current.frameId())) {
+                continue;
+            }
+            Set<Long> desiredLinks = finalLinks.getOrDefault(current.frameId(), current.linkedFrameIds());
+            List<FieldChange> linkChanges = linkChanges(current.linkedFrameIds(), desiredLinks);
+            if (!linkChanges.isEmpty()) {
+                desiredFrames.put(current.frameId(), copyWithLinksAndTime(current, desiredLinks, group.changedAt()));
+                changesByFrameId.put(current.frameId(), linkChanges);
+            }
+        }
+
+        List<FrameEntity> changedEntities = new ArrayList<>();
+        for (long frameId : new TreeSet<>(changesByFrameId.keySet())) {
+            Frame desired = desiredFrames.get(frameId);
+            FrameEntity entity = entities.get(frameId);
+            boolean creating = entity == null;
+            if (creating) {
+                entity = new FrameEntity();
+                entity.setFrameId(frameId);
+                entities.put(frameId, entity);
+            }
+            if (candidates.containsKey(frameId)) {
+                FormatDefinitionEntity definition = resolveFormat(desired);
+                Instant previousUpdate = creating ? null : entity.getUpdatedAt();
+                mapper.apply(desired, entity, definition);
+                if (!creating) {
+                    entity.setUpdatedAt(advanceUpdatedAt(previousUpdate, group.changedAt()));
+                }
+            } else {
+                entity.setUpdatedAt(advanceUpdatedAt(entity.getUpdatedAt(), group.changedAt()));
+            }
+            changedEntities.add(entity);
+        }
+        frameRepository.saveAllAndFlush(changedEntities);
+
+        Set<BusinessLinkPair> currentPairs = linkPairs(currentLinks);
+        Set<BusinessLinkPair> desiredPairs = linkPairs(finalLinks);
+        Set<BusinessLinkPair> removed = new HashSet<>(currentPairs);
+        removed.removeAll(desiredPairs);
+        Set<BusinessLinkPair> added = new HashSet<>(desiredPairs);
+        added.removeAll(currentPairs);
+        if (!removed.isEmpty()) {
+            linkRepository.deleteAllByIdInBatch(removed.stream()
+                    .map(pair -> new FrameLinkId(
+                            entities.get(pair.lowerId()).getId(), entities.get(pair.upperId()).getId()))
+                    .toList());
+        }
+        if (!added.isEmpty()) {
+            linkRepository.saveAll(added.stream()
+                    .map(pair -> new FrameLinkEntity(
+                            entities.get(pair.lowerId()).getId(), entities.get(pair.upperId()).getId()))
+                    .toList());
+            linkRepository.flush();
+        }
+
+        List<FrameChangeEntity> history = new ArrayList<>();
+        for (long frameId : new TreeSet<>(changesByFrameId.keySet())) {
+            FrameChangeDraft change = new FrameChangeDraft(
+                    newlyCreatedIds.contains(frameId) ? FrameChangeType.CREATED : FrameChangeType.UPDATED,
+                    com.global.ct.frameinventory.frame.FrameChangeSource.CSV_IMPORT,
+                    group.actor(),
+                    group.changedAt(),
+                    group.importJobId(),
+                    changesByFrameId.get(frameId));
+            history.add(changeEvent(
+                    entities.get(frameId), change.type(), change, change.fieldChanges()));
+        }
+        changeRepository.saveAllAndFlush(history);
+        return new FrameImportResult(outcomes);
+    }
+
+    private Map<Long, Set<Long>> linksByBusinessId(List<FrameEntity> entities) {
+        Map<Long, Set<Long>> byPk = loadLinks(entities);
+        return entities.stream().collect(Collectors.toMap(
+                FrameEntity::getFrameId,
+                entity -> byPk.getOrDefault(entity.getId(), Set.of())));
+    }
+
+    private static Map<Long, Set<Long>> mutableLinks(
+            Map<Long, Set<Long>> source, Collection<Long> includedIds) {
+        Map<Long, Set<Long>> result = new HashMap<>();
+        includedIds.forEach(id -> result.put(id,
+                new HashSet<>(source.getOrDefault(id, Set.of()))));
+        return result;
+    }
+
+    private static Frame desiredFrame(
+            FrameImportCandidate candidate, Frame current, Instant changedAt, Set<Long> links) {
+        return new Frame(
+                candidate.frameId(),
+                current == null ? null : current.description(),
+                candidate.status(),
+                candidate.statusReason(),
+                current == null ? candidate.sourceCreatedAt() : current.createdAt(),
+                current == null ? candidate.sourceModifiedAt() : changedAt,
+                current == null ? 0 : current.version(),
+                candidate.location(),
+                candidate.format(),
+                candidate.commercial(),
+                candidate.externalReferences(),
+                links);
+    }
+
+    private static Frame copyWithLinksAndTime(Frame current, Set<Long> links, Instant changedAt) {
+        return new Frame(
+                current.frameId(), current.description(), current.status(), current.statusReason(),
+                current.createdAt(), changedAt, current.version(), current.location(), current.format(),
+                current.commercial(), current.externalReferences(), links);
+    }
+
+    private static List<FieldChange> linkChanges(Set<Long> before, Set<Long> after) {
+        Set<Long> removed = new TreeSet<>(before);
+        removed.removeAll(after);
+        Set<Long> added = new TreeSet<>(after);
+        added.removeAll(before);
+        List<FieldChange> changes = new ArrayList<>();
+        removed.forEach(id -> changes.add(linkChange(id, false)));
+        added.forEach(id -> changes.add(linkChange(id, true)));
+        return changes;
+    }
+
+    private static Set<BusinessLinkPair> linkPairs(Map<Long, Set<Long>> links) {
+        Set<BusinessLinkPair> pairs = new HashSet<>();
+        links.forEach((frameId, peers) -> peers.forEach(peerId ->
+                pairs.add(BusinessLinkPair.of(frameId, peerId))));
+        return pairs;
+    }
+
+    private record BusinessLinkPair(long lowerId, long upperId) {
+        private static BusinessLinkPair of(long first, long second) {
+            return first < second
+                    ? new BusinessLinkPair(first, second)
+                    : new BusinessLinkPair(second, first);
+        }
+    }
+
     private FrameChangeEntity changeEvent(
             FrameEntity entity, FrameChangeType type, FrameChangeDraft draft, List<FieldChange> changes) {
         return new FrameChangeEntity(
@@ -153,6 +390,19 @@ class JpaFrameStore implements FrameStore {
                         entity,
                         links.getOrDefault(entity.getId(), Set.of())))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<String> findKnownFormatCodes(Collection<String> formatCodes) {
+        if (formatCodes.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> requested = Set.copyOf(formatCodes);
+        return formatDefinitionRepository.findAllById(requested).stream()
+                .map(FormatDefinitionEntity::getFormatCode)
+                .filter(requested::contains)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     @Override

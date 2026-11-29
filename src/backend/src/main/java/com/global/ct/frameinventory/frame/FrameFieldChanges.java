@@ -9,16 +9,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 
-final class FrameFieldChanges {
+public final class FrameFieldChanges {
 
     private FrameFieldChanges() {
     }
 
-    static List<FieldChange> between(Frame before, Frame after) {
+    public static List<FieldChange> between(Frame before, Frame after) {
         return between(values(before), values(after));
     }
 
-    static List<FieldChange> created(Frame frame) {
+    public static List<FieldChange> created(Frame frame) {
         return between(Map.of(), values(frame));
     }
 

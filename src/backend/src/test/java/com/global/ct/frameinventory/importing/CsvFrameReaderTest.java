@@ -135,6 +135,23 @@ class CsvFrameReaderTest {
     }
 
     @Test
+    void reportsAnUnknownFormatBeforeLinkGroupsAreBuilt() throws IOException {
+        String row = fixtureLines().get(1).replace(",DLF,ROADSIDE,", ",NOT_A_FORMAT,ROADSIDE,");
+        CsvFrameReader reader = new CsvFrameReader(
+                Validation.buildDefaultValidatorFactory().getValidator(),
+                candidates -> Set.of(),
+                candidateCodes -> Set.of());
+
+        CsvFrameReader.InvalidRow invalid = (CsvFrameReader.InvalidRow) reader
+                .read(csv(fixtureHeader(), row)).rows().getFirst();
+
+        assertThat(invalid.issues()).anySatisfy(issue -> {
+            assertThat(issue.field()).isEqualTo("format");
+            assertThat(issue.code()).isEqualTo("UNKNOWN_FORMAT");
+        });
+    }
+
+    @Test
     void keepsInvalidScalarValuesOutOfIssueMessages() throws IOException {
         String invalidId = "not-a-frame-id";
         String row = fixtureLines().get(1).replaceFirst("1234925700", invalidId);
