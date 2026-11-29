@@ -124,6 +124,10 @@ Frame routes:
 - `GET /api/frames` searches the OpenSearch projection and returns cursor-paginated summaries. An empty result is `200 OK` with an empty item list. Search is eventually consistent and never falls back to SQL; unavailable search returns `503 Service Unavailable`.
 - `GET /api/frames/{frameId}/history` returns cursor-paginated frame changes in newest-first order.
 
+`GET /api/meta/options` supplies form options. Return the current domain enum values as `statuses`, `displayTypes`, `environments`, `sizeClasses`, and `pricingGrades`. The frame write rules still govern status changes. Return all Format Definitions as `formats` with `formatCode` and `sizeGroupCode`.
+
+Return distinct nonblank `regions` and `towns` observed in stored frame locations. Each town entry contains the town and its region, with a null region when the stored region is missing or blank. Preserve the spelling and spacing of nonblank values. These entries provide suggestions for editable fields and may be empty before frames are added.
+
 The create and replace requests have separate transport records even when their initial fields match. They contain the editable frame state grouped into location, format, commercial, and external-reference records. On create, omitted groups and collections default to empty. On replacement, every top-level group and collection is required. Omitted or null nullable fields clear their values, and an empty collection clears its entries. Accept only the declared JSON properties and types.
 
 The server owns `frameId`, `createdAt`, `updatedAt`, the optimistic version, derived `sizeGroupCode`, and all frame-change metadata. Linked frame IDs are read-only in this interface. These values are omitted from write bodies. Frame responses include the full frame, its derived values, UTC timestamps, and its numeric version. Enum values use their existing uppercase domain names. Preserve submitted strings, including leading zeroes. Whitespace-only values are invalid wherever a supplied value must be nonblank.

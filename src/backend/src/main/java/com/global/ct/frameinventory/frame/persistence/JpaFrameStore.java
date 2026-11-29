@@ -5,11 +5,13 @@ import com.global.ct.frameinventory.frame.FrameAlreadyExistsException;
 import com.global.ct.frameinventory.frame.FrameChange;
 import com.global.ct.frameinventory.frame.FrameChangeType;
 import com.global.ct.frameinventory.frame.FrameNotFoundException;
+import com.global.ct.frameinventory.frame.FrameOptions;
 import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameVersionConflictException;
 import com.global.ct.frameinventory.frame.FrameWrite;
 import com.global.ct.frameinventory.frame.UnknownFormatException;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -20,6 +22,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 @Repository
 class JpaFrameStore implements FrameStore {
@@ -126,6 +129,32 @@ class JpaFrameStore implements FrameStore {
         return changeRepository.findHistory(frameId).stream()
                 .map(mapper::toDomain)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public FrameOptions findOptions() {
+        var locations = frameRepository.findDistinctLocationValues();
+        List<String> regions = locations.stream()
+                .map(FrameJpaRepository.LocationValues::getRegion)
+                .filter(StringUtils::hasText)
+                .distinct()
+                .sorted()
+                .toList();
+        List<FrameOptions.Town> towns = locations.stream()
+                .filter(location -> StringUtils.hasText(location.getTown()))
+                .map(location -> new FrameOptions.Town(
+                        StringUtils.hasText(location.getRegion()) ? location.getRegion() : null,
+                        location.getTown()))
+                .distinct()
+                .sorted(Comparator.comparing(FrameOptions.Town::region,
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(FrameOptions.Town::town))
+                .toList();
+        List<FrameOptions.Format> formats = formatDefinitionRepository.findAllByOrderByFormatCodeAsc().stream()
+                .map(format -> new FrameOptions.Format(format.getFormatCode(), format.getSizeGroupCode()))
+                .toList();
+        return new FrameOptions(regions, towns, formats);
     }
 
     private FrameEntity resolveEntity(FrameWrite write) {

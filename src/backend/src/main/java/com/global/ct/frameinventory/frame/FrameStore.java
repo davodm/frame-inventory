@@ -15,4 +15,6 @@ public interface FrameStore {
     List<Frame> findBatchAfter(long frameIdExclusive, int limit);
 
     List<FrameChange> findHistory(long frameId);
+
+    FrameOptions findOptions();
 }

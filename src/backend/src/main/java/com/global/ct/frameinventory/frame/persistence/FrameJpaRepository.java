@@ -36,4 +36,19 @@ interface FrameJpaRepository extends JpaRepository<FrameEntity, Long> {
             ORDER BY frame.frameId
             """)
     List<Long> findFrameIdsAfter(@Param("after") long after, Pageable pageable);
+
+    @Query(value = """
+            SELECT DISTINCT region COLLATE utf8mb4_nopad_bin AS region,
+                            town COLLATE utf8mb4_nopad_bin AS town
+            FROM frame_location
+            WHERE region IS NOT NULL OR town IS NOT NULL
+            """, nativeQuery = true)
+    List<LocationValues> findDistinctLocationValues();
+
+    interface LocationValues {
+
+        String getRegion();
+
+        String getTown();
+    }
 }
