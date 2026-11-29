@@ -59,8 +59,7 @@ class FrameController {
             @Min(1) @Max(FrameHistoryQuery.MAX_LIMIT) Integer limit,
             @RequestParam MultiValueMap<String, String> params) {
         var query = FrameHistoryQuery.parse(frameId, source, limit, params);
-        var changes = frames.history(frameId, query.source(), query.before(), query.limit() + 1);
-        return FrameHistoryResponse.from(query, changes);
+        return FrameHistoryResponse.from(frames.history(frameId, query.source(), query.before(), query.limit()));
     }
 
     @PutMapping(path = "/{frameId}", consumes = MediaType.APPLICATION_JSON_VALUE)

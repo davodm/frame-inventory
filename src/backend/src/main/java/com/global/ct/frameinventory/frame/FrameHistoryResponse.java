@@ -5,11 +5,8 @@ import java.util.List;
 
 record FrameHistoryResponse(List<Item> items, String nextCursor) {
 
-    static FrameHistoryResponse from(FrameHistoryQuery query, List<FrameChange> changes) {
-        boolean hasNext = changes.size() > query.limit();
-        List<FrameChange> page = hasNext ? changes.subList(0, query.limit()) : changes;
-        String nextCursor = hasNext ? query.cursorAfter(page.getLast()) : null;
-        return new FrameHistoryResponse(page.stream().map(Item::from).toList(), nextCursor);
+    static FrameHistoryResponse from(FrameService.HistoryPage page) {
+        return new FrameHistoryResponse(page.items().stream().map(Item::from).toList(), page.nextCursor());
     }
 
     record Item(

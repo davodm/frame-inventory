@@ -1,5 +1,6 @@
 package com.global.ct.frameinventory.frame;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
@@ -38,6 +39,9 @@ class FrameHistoryApiIntegrationTest extends MariaDbIntegrationTest {
 
     @Autowired
     private FrameStore frames;
+
+    @Autowired
+    private FrameService frameService;
 
     @Autowired
     private ImportJobStore jobs;
@@ -153,6 +157,24 @@ class FrameHistoryApiIntegrationTest extends MariaDbIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
                 .andExpect(jsonPath("$.errors[0].field").value("query"));
+    }
+
+    @Test
+    void serviceReturnsOnlyPageItemsAndTheContinuationCursor() {
+        long frameId = 2_300_006_006L;
+        Frame initial = save(frameId, 0, "Initial", FrameChangeType.CREATED, FrameChangeSource.UI, null,
+                new FieldChange("description", "Description", null, "Initial"));
+        save(frameId, initial.version(), "Edited", FrameChangeType.UPDATED, FrameChangeSource.UI, null,
+                new FieldChange("description", "Description", "Initial", "Edited"));
+
+        var first = frameService.history(frameId, FrameChangeSource.UI, null, 1);
+
+        assertThat(first.items()).extracting(FrameChange::frameVersion).containsExactly(1L);
+        assertThat(first.nextCursor()).isNotBlank();
+        var before = FrameHistoryCursor.decode(frameId, FrameChangeSource.UI, first.nextCursor());
+        var last = frameService.history(frameId, FrameChangeSource.UI, before, 1);
+        assertThat(last.items()).extracting(FrameChange::frameVersion).containsExactly(0L);
+        assertThat(last.nextCursor()).isNull();
     }
 
     private Frame save(long frameId, long version, String description, FrameChangeType type, FrameChangeSource source,

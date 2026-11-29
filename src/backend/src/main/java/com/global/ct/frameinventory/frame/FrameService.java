@@ -36,11 +36,15 @@ class FrameService {
         return store.findByFrameId(frameId).orElseThrow(() -> new FrameNotFoundException(frameId));
     }
 
-    List<FrameChange> history(long frameId, FrameChangeSource source, FrameStore.HistoryPosition before, int limit) {
+    HistoryPage history(long frameId, FrameChangeSource source, FrameStore.HistoryPosition before, int limit) {
         if (!store.existsByFrameId(frameId)) {
             throw new FrameNotFoundException(frameId);
         }
-        return store.findHistory(frameId, source, before, limit);
+        List<FrameChange> changes = store.findHistory(frameId, source, before, limit + 1);
+        boolean hasNext = changes.size() > limit;
+        List<FrameChange> items = hasNext ? changes.subList(0, limit) : changes;
+        String nextCursor = hasNext ? FrameHistoryCursor.encode(source, items.getLast()) : null;
+        return new HistoryPage(items, nextCursor);
     }
 
     Frame replace(long frameId, Set<Long> acceptedVersions, FrameWriteInput command, String actor) {
@@ -83,6 +87,9 @@ class FrameService {
         return inputs.stream()
                 .map(input -> new FrameExternalReference(input.system(), input.type(), input.value()))
                 .toList();
+    }
+
+    record HistoryPage(List<FrameChange> items, String nextCursor) {
     }
 
 }
