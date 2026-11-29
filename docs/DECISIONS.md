@@ -122,7 +122,7 @@ Frame routes:
 - `GET /api/frames/{frameId}` reads the authoritative frame from MariaDB and returns `200 OK` or `404 Not Found`.
 - `PUT /api/frames/{frameId}` replaces the complete editable state of a frame and returns the updated frame. Edits preserve the current status until the lifecycle workflow is defined.
 - `GET /api/frames` searches the OpenSearch projection and returns cursor-paginated summaries. An empty result is `200 OK` with an empty item list. Search is eventually consistent and never falls back to SQL; unavailable search returns `503 Service Unavailable`.
-- `GET /api/frames/{frameId}/history` returns cursor-paginated frame changes in newest-first order.
+- `GET /api/frames/{frameId}/history` returns `{items, nextCursor}` in descending change time and event ID order. It accepts an optional `source` of `UI` or `CSV_IMPORT`, an opaque cursor scoped to the frame and filter, and a `limit` from 1 through 100 (default 50). Each item includes the event ID, frame ID and version, type, source, actor, timestamp, optional Import Job ID, and field diffs. An existing frame with no matching changes has an empty page. An unknown frame returns `404`. Invalid query values or a mismatched cursor return `400 INVALID_PARAMETER`.
 
 `GET /api/meta/options` supplies form options. Return the current domain enum values as `statuses`, `displayTypes`, `environments`, `sizeClasses`, and `pricingGrades`. The frame write rules still govern status changes. Return all Format Definitions as `formats` with `formatCode` and `sizeGroupCode`.
 
@@ -144,13 +144,13 @@ Validation rules:
 
 Use `ETag` and `If-Match` for optimistic locking. Create and fetch responses include a strong `ETag` derived from the frame business ID and version, such as `"frame-3000000001-v3"`. `PUT` requires a matching strong tag in `If-Match`. A missing precondition returns `428 Precondition Required`, a malformed precondition or wildcard returns `400 Bad Request`, and a nonmatching precondition returns `412 Precondition Failed`. After a successful `PUT`, fetch the frame to obtain its current `ETag`. The response to `PUT` omits validators because the stored representation includes server-managed fields absent from the request, as specified by [RFC 9110 §9.3.4](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.4). The numeric response version is informational. A valid replacement with a matching precondition and identical editable state preserves the version, timestamps, and history.
 
-Require a nonblank `X-User` header of at most 128 characters on every user-originated mutation, including frame creation, frame editing, and CSV submission. The server records this value as the Frame Change actor; clients cannot supply actor or other history metadata in the body. An asynchronous Import Job captures the requesting user at submission and carries it into its changes. A missing or invalid header returns `400 Bad Request` with code `ACTOR_REQUIRED`. `X-User` provides audit attribution only, not authentication or authorization: callers can spoof it in the local take-home stack. A production deployment must instead derive the actor from an authenticated principal or a trusted gateway that strips and overwrites the header.
+Resolve attribution from `X-User` on frame creation, frame editing, and CSV submission. Use `anonymous` when the header is omitted. Preserve a single nonblank value of at most 100 characters as supplied. Blank, repeated, or overlong values return `400 Bad Request` with code `INVALID_ACTOR`. The server owns actor and other history metadata. An asynchronous Import Job captures the actor at submission and carries it into its changes. `X-User` provides audit attribution in the take-home stack. Production attribution must come from an authenticated principal or a trusted gateway that strips and overwrites the header.
 
 Return errors as RFC 9457 `ProblemDetail` with `Content-Type: application/problem+json`. Every problem contains `type`, `title`, `status`, `detail`, `instance`, and a stable application `code`; validation problems also contain an `errors` array of `field`, `code`, and `message`, and responses may contain a correlation `traceId`. Never expose stack traces, exception class names, full request bodies, or CSV rows.
 
 Error status conventions:
 
-- `400 Bad Request` for malformed JSON, invalid scalar or enum representations, unknown properties, invalid path or query parameters, and missing or invalid attribution headers.
+- `400 Bad Request` for malformed JSON, invalid scalar or enum representations, unknown properties, invalid path or query parameters, and invalid attribution headers.
 - `404 Not Found` when a requested frame does not exist.
 - `412 Precondition Failed` for a stale frame `ETag`.
 - `422 Unprocessable Content` for a syntactically valid request that violates field, cross-field, format-definition, external-reference, or relationship rules.
@@ -172,7 +172,7 @@ Adding or removing a symmetric frame link changes both frames. Lock affected exi
 
 **Status:** Accepted
 
-`POST /api/imports` accepts one UTF-8 CSV file and requires the mutation attribution header established by the API conventions. Reject a request larger than 10 MiB with `413 Content Too Large` before creating an Import Job. Validate the header before creating a job and return `422 Unprocessable Content` for a missing required mapped header or an unknown, duplicate, or blank header. Header order is irrelevant.
+`POST /api/imports` accepts one UTF-8 CSV file and follows the attribution rules established by the API conventions. Reject a request larger than 10 MiB with `413 Content Too Large` before creating an Import Job. Validate the CSV header before creating a job and return `422 Unprocessable Content` for a missing required mapped header or an unknown, duplicate, or blank header. Header order is irrelevant.
 
 The required mapped headers are `frame_id`, `type_classic_digital`, `format`, `environment`, `created_date`, `modified_date`, `postcode`, `site_no`, `inventory_site_no`, `address`, `region`, `country_code`, `town`, `illumination_type_id`, `number_of_slots`, `status`, `status_reason`, `longitude`, `latitude`, `distance_to_closest_school`, `panel_number`, `station`, `size_code`, `impact_weight`, `production_rate_card`, `airport`, `price_entity_id`, `broadsign_display_unit_id`, `broadsign_frame_id`, `broadsign_domain_id`, `linked_frame_ids`, `aspect_ratio_code`, `pixel_height`, `pixel_width`, `t_size`, `premium`, and `pricing_grade`. Accept but do not require or persist the known legacy headers `location`, `postcode_area`, `postcode_district`, `postcode_sector`, `postcode_unit`, `size_group_code`, `location_id`, and `production_rate_card_legacy`.
 
@@ -186,11 +186,28 @@ For a valid new row, preserve its ID and use its source dates as the initial tim
 
 Treat `linked_frame_ids` as a comma-separated desired link set. Remove the row's own ID, because the legacy extract includes self-references. Every remaining peer must already exist or be a valid unique row in the same upload. When both endpoints occur in the upload, their non-self link declarations must agree; conflicting endpoints are invalid. Because `frame_link` has foreign keys to both endpoints and a new frame's creation event includes its initial links, do not transact linked new rows independently. Build the link graph after validation and commit each connected component through `FrameStore` as one import unit; an unlinked row is a one-frame unit. Lock existing members in ascending frame ID order. Each changed frame receives at most one version advance and one Frame Change for that unit.
 
-Every created or updated frame and all affected link peers are saved through `FrameStore` in the same transaction as their immutable Frame Changes. Import changes use source `CSV_IMPORT`, the actor captured at submission, the Import Job ID, and the commit time as `changed_at`; source `modified_date` is not history time. Created frames record their initial values and updated frames record field-level before and after values. Unchanged and invalid rows have no history. Routing all mutations through this boundary preserves the seam needed by the later search-synchronization design, but does not select or implement that mechanism.
+Every created or updated frame and all affected link peers are saved through `FrameStore` in the same transaction as their immutable Frame Changes. Import changes use source `CSV_IMPORT`, the actor captured at submission, the Import Job ID, and the application's write timestamp as `changed_at`. Created frames record their initial values and updated frames record field-level before and after values. Unchanged and invalid rows have no history. Routing all mutations through this boundary preserves the seam needed by the later search-synchronization design, but does not select or implement that mechanism.
 
 A completed report contains job status and timestamps; total, created, updated, unchanged, invalid, and warning counts; a summary; at most 100 safe structured issues; and an `issuesTruncated` flag. Each issue contains its CSV row number, parsed frame ID when available, severity, stable code, optional field, and message, but never the full row. Use `SUCCEEDED` when processing completes without invalid rows, `COMPLETED_WITH_ERRORS` when processing completes with invalid rows, and `FAILED` for an interrupted or unexpected job-level failure. Warnings alone do not prevent `SUCCEEDED`.
 
 Represent this with a new Flyway migration rather than editing the original schema migration. The migration widens `import_job.status` and replaces its check constraint to allow `COMPLETED_WITH_ERRORS`; adds the captured `actor`; replaces the coarse succeeded/failed counters with unsigned `created_rows`, `updated_rows`, `unchanged_rows`, `invalid_rows`, and `warning_count` columns while retaining `total_rows`; and adds the capped `issues` JSON value plus a non-null `issues_truncated` flag. Retain the existing job timestamps, summary, and optimistic version. The import endpoint does not yet exist, so the superseded counters contain no feature data that needs semantic conversion.
+
+### 2026-11-29 — History design
+
+**Status:** Accepted
+
+Keep the application-written `frame_change` table. Append one immutable Frame Change per changed frame version through `FrameStore`, in the same MariaDB transaction as the frame mutation. Each event stores the actor, change timestamp, source, optional Import Job ID, and a JSON array of business-field diffs. This matches the prototype timeline, which groups `field`, `from`, and `to` values under one actor and timestamp. Creation events record initial values, and a symmetric link change produces an event for each affected frame.
+
+Use a shared `ChangeDetector` with an explicit ordered list of business fields for UI and CSV writes. Preserve the stored `field`, `before`, and `after` properties. The history API returns `field`, `label`, `from`, and `to`, resolving labels from the field list when history is read. Unknown historical fields use their stored key as the label.
+
+The CSV worker passes the submitter captured at upload, the `CSV_IMPORT` source, and the Import Job ID when writing each import unit. History uses the application's write timestamp. An import unit and its history commit or roll back together, and unchanged or invalid rows produce no events.
+
+The Java diff logic can be tested independently, and existing MariaDB integration tests cover rollback, import attribution, and repeat imports. A reviewer can trace a Frame Change from the application write through the transaction to the timeline. The cost is maintaining the list of audited fields and routing every frame mutation through `FrameStore`.
+
+**Rejected alternatives**
+
+- **Hibernate Envers.** Transactional entity revisions would still need to be compared and assembled into timeline entries, including changes to references and links. Import attribution would require custom revision metadata and explicit context from the worker. Revisit if querying complete frame snapshots at past revisions becomes a primary requirement.
+- **MariaDB triggers.** Triggers can capture row changes in the same transaction, including direct SQL writes. Grouping changes across tables into one Frame Change and passing the import actor and job ID safely through pooled database sessions would add complexity. Revisit if other systems routinely write directly to the frame tables and those writes must be audited.
 
 ## AI review log
 

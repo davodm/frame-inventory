@@ -1,6 +1,6 @@
 package com.global.ct.frameinventory.importing;
 
-import com.global.ct.frameinventory.common.MutationActor;
+import com.global.ct.frameinventory.common.CurrentUser;
 import jakarta.validation.constraints.Positive;
 import java.io.IOException;
 import java.net.URI;
@@ -22,19 +22,19 @@ class ImportController {
 
     private final ImportSubmissionService submissions;
     private final ImportJobStore jobs;
-    private final MutationActor actors;
+    private final CurrentUser currentUser;
 
-    ImportController(ImportSubmissionService submissions, ImportJobStore jobs, MutationActor actors) {
+    ImportController(ImportSubmissionService submissions, ImportJobStore jobs, CurrentUser currentUser) {
         this.submissions = submissions;
         this.jobs = jobs;
-        this.actors = actors;
+        this.currentUser = currentUser;
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     ResponseEntity<ImportResponse> submit(
             @RequestHeader HttpHeaders headers,
             @RequestPart("file") MultipartFile file) throws IOException {
-        ImportJob job = submissions.submit(file, actors.require(headers));
+        ImportJob job = submissions.submit(file, currentUser.resolve(headers));
         URI location = URI.create("/api/imports/" + job.id());
         return ResponseEntity.accepted().location(location).body(ImportResponse.from(job));
     }

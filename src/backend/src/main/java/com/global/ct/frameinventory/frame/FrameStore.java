@@ -1,5 +1,6 @@
 package com.global.ct.frameinventory.frame;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -13,6 +14,8 @@ public interface FrameStore {
 
     Optional<Frame> findByFrameId(long frameId);
 
+    boolean existsByFrameId(long frameId);
+
     List<Frame> findByFrameIds(Collection<Long> frameIds);
 
     Set<String> findKnownFormatCodes(Collection<String> formatCodes);
@@ -21,7 +24,12 @@ public interface FrameStore {
 
     List<FrameChange> findHistory(long frameId);
 
+    List<FrameChange> findHistory(long frameId, FrameChangeSource source, HistoryPosition before, int limit);
+
     OptionValues findOptionValues();
+
+    record HistoryPosition(Instant changedAt, long id) {
+    }
 
     record OptionValues(List<ObservedLocation> locations, List<FrameOptions.Format> formats) {
     }

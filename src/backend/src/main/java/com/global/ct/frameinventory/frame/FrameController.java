@@ -1,12 +1,13 @@
 package com.global.ct.frameinventory.frame;
 
-import com.global.ct.frameinventory.common.MutationActor;
+import com.global.ct.frameinventory.common.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.net.URI;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -21,18 +23,18 @@ import org.springframework.web.bind.annotation.RestController;
 class FrameController {
 
     private final FrameService frames;
-    private final MutationActor actors;
+    private final CurrentUser currentUser;
 
-    FrameController(FrameService frames, MutationActor actors) {
+    FrameController(FrameService frames, CurrentUser currentUser) {
         this.frames = frames;
-        this.actors = actors;
+        this.currentUser = currentUser;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<FrameResponse> create(
             @RequestHeader HttpHeaders headers,
             @Valid @RequestBody CreateFrameRequest request) {
-        String actor = actors.require(headers);
+        String actor = currentUser.resolve(headers);
         Frame frame = frames.create(request.toCommand(), actor);
         return ResponseEntity.created(URI.create("/api/frames/" + frame.frameId()))
                 .eTag(FrameEntityTags.forFrame(frame))
@@ -45,12 +47,19 @@ class FrameController {
         return ResponseEntity.ok().eTag(FrameEntityTags.forFrame(frame)).body(FrameResponse.from(frame));
     }
 
+    @GetMapping("/{frameId}/history")
+    FrameHistoryResponse history(@PathVariable @Positive long frameId, @RequestParam MultiValueMap<String, String> params) {
+        var query = FrameHistoryQuery.parse(frameId, params);
+        var changes = frames.history(frameId, query.source(), query.before(), query.limit() + 1);
+        return FrameHistoryResponse.from(query, changes);
+    }
+
     @PutMapping(path = "/{frameId}", consumes = MediaType.APPLICATION_JSON_VALUE)
     FrameResponse replace(
             @PathVariable @Positive long frameId,
             @RequestHeader HttpHeaders headers,
             @Valid @RequestBody ReplaceFrameRequest request) {
-        String actor = actors.require(headers);
+        String actor = currentUser.resolve(headers);
         var acceptedVersions = FrameEntityTags.acceptedVersions(frameId, headers.getOrEmpty(HttpHeaders.IF_MATCH));
         Frame frame = frames.replace(frameId, acceptedVersions, request.toCommand(), actor);
         return FrameResponse.from(frame);

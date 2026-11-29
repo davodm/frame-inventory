@@ -23,6 +23,9 @@ interface FrameJpaRepository extends JpaRepository<FrameEntity, Long> {
 
     List<FrameEntity> findByFrameIdIn(Collection<Long> frameIds);
 
+    @Query("SELECT frame.frameId FROM FrameEntity frame WHERE frame.frameId IN :frameIds")
+    List<Long> findExistingFrameIds(@Param("frameIds") Collection<Long> frameIds);
+
     @Query(value = "SELECT version FROM frame WHERE frame_id = :frameId FOR UPDATE", nativeQuery = true)
     Optional<Long> lockVersionByFrameId(@Param("frameId") long frameId);
 

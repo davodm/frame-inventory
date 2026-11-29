@@ -55,8 +55,8 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
             assertThat(change.changedAt()).isEqualTo(changedAt);
             assertThat(change.importJobId()).isEqualTo(jobId);
             assertThat(change.fieldChanges()).contains(
-                    new FieldChange("status", null, "LIVE"),
-                    new FieldChange("linkedFrameIds." + secondId, null, Long.toString(secondId)));
+                    new FieldChange("status", "Status", null, "LIVE"),
+                    new FieldChange("linkedFrameIds." + secondId, "Linked frame", null, Long.toString(secondId)));
         });
     }
 
@@ -76,7 +76,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                 imported.externalReferences(), Set.of());
         frameStore.save(new FrameWrite(initial, new FrameChangeDraft(
                 FrameChangeType.CREATED, FrameChangeSource.UI, "Editor", originalCreatedAt,
-                null, FrameFieldChanges.created(initial))));
+                null, List.of(new FieldChange("status", "Status", null, "DRAFT")))));
         Instant firstCommit = Instant.parse("2026-11-29T12:10:00Z");
 
         FrameImportResult first = frameStore.importGroup(new FrameImportGroup(
@@ -90,7 +90,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
         assertThat(updated.updatedAt()).isEqualTo(firstCommit);
         assertThat(updated.version()).isEqualTo(1);
         assertThat(frameStore.findHistory(frameId).getFirst().fieldChanges())
-                .containsExactly(new FieldChange("status", "DRAFT", "LIVE"));
+                .containsExactly(new FieldChange("status", "Status", "DRAFT", "LIVE"));
 
         FrameImportResult second = frameStore.importGroup(new FrameImportGroup(
                 List.of(imported), "CSV operator", firstCommit.plusSeconds(60), importJobId()));
@@ -133,7 +133,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
         });
         assertThat(frameStore.findHistory(firstId).getFirst().fieldChanges())
                 .containsExactly(new FieldChange(
-                        "linkedFrameIds." + secondId, Long.toString(secondId), null));
+                        "linkedFrameIds." + secondId, "Linked frame", Long.toString(secondId), null));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM frame_link", Integer.class)).isZero();
     }
 

@@ -1,6 +1,6 @@
 package com.global.ct.frameinventory.frame;
 
-import com.global.ct.frameinventory.common.MutationActor;
+import com.global.ct.frameinventory.common.CurrentUser;
 import com.global.ct.frameinventory.importing.CsvHeaderValidationException;
 import com.global.ct.frameinventory.importing.ImportFileTooLargeException;
 import com.global.ct.frameinventory.importing.ImportJobNotFoundException;
@@ -107,10 +107,15 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
                 "format.formatCode", "UNKNOWN_FORMAT", "must identify an existing format definition")));
     }
 
-    @ExceptionHandler(MutationActor.ActorRequiredException.class)
+    @ExceptionHandler(CurrentUser.InvalidActorException.class)
     ProblemDetail invalidActor() {
-        return problem(HttpStatus.BAD_REQUEST, "ACTOR_REQUIRED", "Acting user is required",
-                "Send one nonblank X-User header of at most 128 characters.");
+        return problem(HttpStatus.BAD_REQUEST, "INVALID_ACTOR", "Invalid acting user",
+                "When supplied, X-User must contain one nonblank value of at most 100 characters.");
+    }
+
+    @ExceptionHandler(FrameHistoryQuery.InvalidParameterException.class)
+    ProblemDetail invalidHistoryParameter(FrameHistoryQuery.InvalidParameterException exception) {
+        return problem(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Invalid request parameter", exception.getMessage());
     }
 
     @ExceptionHandler(ImportFileTooLargeException.class)

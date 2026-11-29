@@ -126,12 +126,12 @@ class FrameEditApiIntegrationTest extends MariaDbIntegrationTest {
         assertThat(change.source()).isEqualTo(FrameChangeSource.UI);
         assertThat(change.changedAt()).isEqualTo(updatedAt);
         assertThat(change.fieldChanges()).containsExactlyInAnyOrder(
-                new FieldChange("description", "Old description", null),
-                new FieldChange("location.postcode", "SE1 8SW", null),
-                new FieldChange("location.town", null, "London"),
-                new FieldChange("format.formatCode", "6_SHEET", null),
-                new FieldChange("commercial.premium", "true", null),
-                new FieldChange("externalReferences.PRICING.PRICE_ENTITY", "OLD", null));
+                new FieldChange("description", "Description", "Old description", null),
+                new FieldChange("location.postcode", "Postcode", "SE1 8SW", null),
+                new FieldChange("location.town", "Town / city", null, "London"),
+                new FieldChange("format.formatCode", "Format", "6_SHEET", null),
+                new FieldChange("commercial.premium", "Premium", "true", null),
+                new FieldChange("externalReferences.PRICING.PRICE_ENTITY", "Price entity ID", "OLD", null));
     }
 
     @Test
@@ -194,7 +194,7 @@ class FrameEditApiIntegrationTest extends MariaDbIntegrationTest {
                 .andExpect(header().string(HttpHeaders.ETAG, "\"frame-" + frameId(created) + "-v1\""))
                 .andExpect(jsonPath("$.externalReferences[0].value").value("ab"));
         assertThat(store.findHistory(frameId(created)).getFirst().fieldChanges())
-                .containsExactly(new FieldChange("externalReferences.BROADSIGN.FRAME", "Ab", "ab"));
+                .containsExactly(new FieldChange("externalReferences.BROADSIGN.FRAME", "Broadsign frame ID", "Ab", "ab"));
     }
 
     @Test
@@ -368,17 +368,17 @@ class FrameEditApiIntegrationTest extends MariaDbIntegrationTest {
     }
 
     @Test
-    void requiresAnActorForReplacement() throws Exception {
+    void defaultsReplacementAttributionToAnonymous() throws Exception {
         MvcResult created = createDraft("""
                 {"status":"DRAFT"}
                 """);
         mvc.perform(put(location(created))
                         .header(HttpHeaders.IF_MATCH, etag(created))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(EMPTY_REPLACEMENT))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("ACTOR_REQUIRED"));
-        assertThat(store.findHistory(frameId(created))).hasSize(1);
+                        .content(withProperty(EMPTY_REPLACEMENT, "\"description\":\"Anonymous edit\"")))
+                .andExpect(status().isOk());
+        assertThat(store.findHistory(frameId(created))).hasSize(2);
+        assertThat(store.findHistory(frameId(created)).getFirst().actor()).isEqualTo("anonymous");
     }
 
     @Test
@@ -407,7 +407,7 @@ class FrameEditApiIntegrationTest extends MariaDbIntegrationTest {
                 .andExpect(jsonPath("$.version").value(1));
         assertThat(store.findHistory(frameId(created))).satisfiesExactly(
                 change -> assertThat(change.fieldChanges()).containsExactly(
-                        new FieldChange("description", "Original", winningDescription)),
+                        new FieldChange("description", "Description", "Original", winningDescription)),
                 change -> assertThat(change.type()).isEqualTo(FrameChangeType.CREATED));
     }
 
@@ -454,7 +454,7 @@ class FrameEditApiIntegrationTest extends MariaDbIntegrationTest {
                     .andExpect(jsonPath("$.externalReferences[0].value").value(winningValue));
             assertThat(store.findHistory(frameId)).satisfiesExactly(
                     change -> assertThat(change.fieldChanges()).containsExactly(
-                            new FieldChange("externalReferences.BROADSIGN.FRAME", null, winningValue)),
+                            new FieldChange("externalReferences.BROADSIGN.FRAME", "Broadsign frame ID", null, winningValue)),
                     change -> assertThat(change.type()).isEqualTo(FrameChangeType.CREATED));
         }
     }

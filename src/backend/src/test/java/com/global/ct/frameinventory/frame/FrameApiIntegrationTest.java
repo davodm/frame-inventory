@@ -141,36 +141,36 @@ class FrameApiIntegrationTest extends MariaDbIntegrationTest {
                 .singleElement().satisfies(change -> {
                     assertThat(change.changedAt()).isEqualTo(createdAt);
                     assertThat(change.fieldChanges()).containsExactlyInAnyOrder(
-                            initial("description", "Frame above the concourse"),
-                            initial("status", "DRAFT"),
-                            initial("location.siteNo", "0159"),
-                            initial("location.inventorySiteNo", "1442"),
-                            initial("location.siteName", "Waterloo"),
-                            initial("location.address", "Concourse"),
-                            initial("location.region", "London"),
-                            initial("location.countryCode", "UK"),
-                            initial("location.town", "London"),
-                            initial("location.postcode", "SE1 8SW"),
-                            initial("location.coordinates.latitude", "51.5036"),
-                            initial("location.coordinates.longitude", "-0.1143"),
-                            initial("location.environment", "RAIL"),
-                            initial("location.distanceToClosestSchool", "190"),
-                            initial("location.panelNumber", "01"),
-                            initial("format.formatCode", "6_SHEET"),
-                            initial("format.displayType", "DIGITAL"),
-                            initial("format.illuminationTypeId", "2"),
-                            initial("format.numberOfSlots", "6"),
-                            initial("format.sizeCode", "D06"),
-                            initial("format.aspectRatioCode", "D6LT"),
-                            initial("format.pixelHeight", "1920"),
-                            initial("format.pixelWidth", "1080"),
-                            initial("format.sizeClass", "SMALL"),
-                            initial("commercial.impactWeight", "0.2171"),
-                            initial("commercial.productionRateCard", "125.50"),
-                            initial("commercial.pricingGrade", "CORE"),
-                            initial("commercial.premium", "false"),
-                            initial("externalReferences.BROADSIGN.DISPLAY_UNIT", "Ab-001"),
-                            initial("externalReferences.PRICING.PRICE_ENTITY", "RSINL"));
+                            initial("description", "Description", "Frame above the concourse"),
+                            initial("status", "Status", "DRAFT"),
+                            initial("location.siteNo", "Site number", "0159"),
+                            initial("location.inventorySiteNo", "Inventory site number", "1442"),
+                            initial("location.siteName", "Site name", "Waterloo"),
+                            initial("location.address", "Address", "Concourse"),
+                            initial("location.region", "Region", "London"),
+                            initial("location.countryCode", "Country code", "UK"),
+                            initial("location.town", "Town / city", "London"),
+                            initial("location.postcode", "Postcode", "SE1 8SW"),
+                            initial("location.coordinates.latitude", "Latitude", "51.5036"),
+                            initial("location.coordinates.longitude", "Longitude", "-0.1143"),
+                            initial("location.environment", "Environment", "RAIL"),
+                            initial("location.distanceToClosestSchool", "Distance to closest school (m)", "190"),
+                            initial("location.panelNumber", "Panel number", "01"),
+                            initial("format.formatCode", "Format", "6_SHEET"),
+                            initial("format.displayType", "Display type", "DIGITAL"),
+                            initial("format.illuminationTypeId", "Illumination", "2"),
+                            initial("format.numberOfSlots", "Number of slots", "6"),
+                            initial("format.sizeCode", "Size code", "D06"),
+                            initial("format.aspectRatioCode", "Aspect ratio code", "D6LT"),
+                            initial("format.pixelHeight", "Pixel height", "1920"),
+                            initial("format.pixelWidth", "Pixel width", "1080"),
+                            initial("format.sizeClass", "Size class", "SMALL"),
+                            initial("commercial.impactWeight", "Impact weight", "0.2171"),
+                            initial("commercial.productionRateCard", "Production rate card", "125.50"),
+                            initial("commercial.pricingGrade", "Pricing grade", "CORE"),
+                            initial("commercial.premium", "Premium", "false"),
+                            initial("externalReferences.BROADSIGN.DISPLAY_UNIT", "Broadsign display unit ID", "Ab-001"),
+                            initial("externalReferences.PRICING.PRICE_ENTITY", "Price entity ID", "RSINL"));
                 });
 
         mvc.perform(get(created.getResponse().getHeader(HttpHeaders.LOCATION)))
@@ -179,8 +179,8 @@ class FrameApiIntegrationTest extends MariaDbIntegrationTest {
                 .andExpect(content().string(response));
     }
 
-    private static FieldChange initial(String field, String value) {
-        return new FieldChange(field, null, value);
+    private static FieldChange initial(String field, String label, String value) {
+        return new FieldChange(field, label, null, value);
     }
 
     @ParameterizedTest
@@ -254,23 +254,42 @@ class FrameApiIntegrationTest extends MariaDbIntegrationTest {
 
     @ParameterizedTest
     @MethodSource("invalidActors")
-    void requiresValidAttributionOnCreate(String actor) throws Exception {
-        MockHttpServletRequestBuilder request = post("/api/frames")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("""
-                        {"status":"DRAFT"}
-                        """);
-        if (actor != null) {
-            request.header("X-User", actor);
-        }
-        mvc.perform(request)
+    void rejectsInvalidAttributionOnCreate(String actor) throws Exception {
+        mvc.perform(post("/api/frames")
+                        .header("X-User", actor)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"DRAFT"}
+                                """))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value("ACTOR_REQUIRED"));
+                .andExpect(jsonPath("$.code").value("INVALID_ACTOR"));
     }
 
     private static Stream<String> invalidActors() {
-        return Stream.of(null, "", "   ", "\u2003", "a".repeat(129));
+        return Stream.of("", "   ", "\u2003", "a".repeat(101));
+    }
+
+    @Test
+    void defaultsCreationAttributionToAnonymous() throws Exception {
+        assertCreationActor(post("/api/frames"), "anonymous");
+    }
+
+    @Test
+    void acceptsOneHundredCharacterActorAsSupplied() throws Exception {
+        String actor = " " + "a".repeat(98) + " ";
+        assertCreationActor(post("/api/frames").header("X-User", actor), actor);
+    }
+
+    private void assertCreationActor(MockHttpServletRequestBuilder request, String actor) throws Exception {
+        MvcResult result = mvc.perform(request.contentType(MediaType.APPLICATION_JSON).content("""
+                        {"status":"DRAFT"}
+                        """))
+                .andExpect(status().isCreated())
+                .andReturn();
+        long frameId = objectMapper.readTree(result.getResponse().getContentAsString()).get("frameId").longValue();
+        assertThat(frameStore.findHistory(frameId)).singleElement().satisfies(change ->
+                assertThat(change.actor()).isEqualTo(actor));
     }
 
     @Test
@@ -282,7 +301,7 @@ class FrameApiIntegrationTest extends MariaDbIntegrationTest {
                                 {"status":"DRAFT"}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("ACTOR_REQUIRED"));
+                .andExpect(jsonPath("$.code").value("INVALID_ACTOR"));
     }
 
     @ParameterizedTest

@@ -29,12 +29,19 @@ class FrameService {
                 command.statusReason(), now, now, 0, command.domainLocation(), command.domainFormat(),
                 command.domainCommercial(), references, Set.of());
         FrameChangeDraft change = new FrameChangeDraft(FrameChangeType.CREATED, FrameChangeSource.UI,
-                actor, now, null, FrameFieldChanges.created(draft));
+                actor, now, null, ChangeDetector.detect(FrameSnapshot.empty(), FrameSnapshot.from(draft)));
         return store.save(new FrameWrite(draft, change));
     }
 
     Frame get(long frameId) {
         return store.findByFrameId(frameId).orElseThrow(() -> new FrameNotFoundException(frameId));
+    }
+
+    List<FrameChange> history(long frameId, FrameChangeSource source, FrameStore.HistoryPosition before, int limit) {
+        if (!store.existsByFrameId(frameId)) {
+            throw new FrameNotFoundException(frameId);
+        }
+        return store.findHistory(frameId, source, before, limit);
     }
 
     Frame replace(long frameId, Set<Long> acceptedVersions, FrameWriteInput command, String actor) {
@@ -54,7 +61,7 @@ class FrameService {
             return current;
         }
         FrameChangeDraft change = new FrameChangeDraft(FrameChangeType.UPDATED, FrameChangeSource.UI,
-                actor, updatedAt, null, FrameFieldChanges.between(current, replacement));
+                actor, updatedAt, null, ChangeDetector.detect(FrameSnapshot.from(current), FrameSnapshot.from(replacement)));
         return store.save(new FrameWrite(replacement, change));
     }
 

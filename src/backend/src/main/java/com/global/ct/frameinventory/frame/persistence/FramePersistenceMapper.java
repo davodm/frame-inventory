@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
+import com.global.ct.frameinventory.frame.ChangeDetector;
 import com.global.ct.frameinventory.frame.FieldChange;
 import com.global.ct.frameinventory.frame.Frame;
 import com.global.ct.frameinventory.frame.FrameChange;
@@ -78,10 +79,10 @@ class FramePersistenceMapper {
                 linkedFrameIds);
     }
 
-    FrameChange toDomain(FrameChangeEntity source) {
+    FrameChange toDomain(FrameChangeEntity source, long frameId) {
         return new FrameChange(
                 source.getId(),
-                source.getFrame().getFrameId(),
+                frameId,
                 source.getFrameVersion(),
                 source.getType(),
                 source.getSource(),
@@ -90,14 +91,14 @@ class FramePersistenceMapper {
                 source.getImportJobId(),
                 fromJson(source.getFieldChanges()).stream()
                         .map(change -> new FieldChange(
-                                change.field(), change.before(), change.after()))
+                                change.field(), ChangeDetector.labelFor(change.field()), change.before(), change.after()))
                         .toList());
     }
 
     String toJson(List<FieldChange> changes) {
         List<FrameChangeJson> jsonChanges = changes.stream()
                 .map(change -> new FrameChangeJson(
-                        change.field(), change.before(), change.after()))
+                        change.field(), change.from(), change.to()))
                 .toList();
         try {
             return objectMapper.writeValueAsString(jsonChanges);

@@ -180,13 +180,13 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
     }
 
     @Test
-    void requiresAttributionAndTheMultipartFileAndReturnsNotFoundForUnknownJobs() throws Exception {
+    void rejectsAnInvalidActorOrMissingFileAndReturnsNotFoundForUnknownJobs() throws Exception {
         int before = jobCount();
         MockMultipartFile file = csvFile(fixture(), "frames.csv");
 
-        mvc.perform(multipart("/api/imports").file(file))
+        mvc.perform(multipart("/api/imports").file(file).header("X-User", " "))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("ACTOR_REQUIRED"));
+                .andExpect(jsonPath("$.code").value("INVALID_ACTOR"));
         mvc.perform(multipart("/api/imports").header("X-User", "import-operator"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("IMPORT_FILE_REQUIRED"));
@@ -199,6 +199,25 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
                 .andExpect(jsonPath("$.detail").value(
                         "The import job ID must be a positive 64-bit integer."));
         assertThat(jobCount()).isEqualTo(before);
+    }
+
+    @Test
+    void carriesAnonymousAttributionFromSubmissionIntoHistory() throws Exception {
+        long frameId = 2_200_005_001L;
+        String csv = fixture().replace("1234925700", Long.toString(frameId))
+                .replace("2000110255", "2200005002");
+        MvcResult submitted = mvc.perform(multipart("/api/imports").file(csvFile(csv, "anonymous.csv")))
+                .andExpect(status().isAccepted())
+                .andReturn();
+        long id = jobId(submitted.getResponse().getContentAsString());
+
+        ImportJob completed = awaitTerminal(id);
+        assertThat(completed.status()).isEqualTo(ImportJobStatus.SUCCEEDED);
+        assertThat(completed.actor()).isEqualTo("anonymous");
+        assertThat(frames.findHistory(frameId)).singleElement().satisfies(change -> {
+            assertThat(change.actor()).isEqualTo("anonymous");
+            assertThat(change.importJobId()).isEqualTo(id);
+        });
     }
 
     private org.springframework.test.web.servlet.ResultActions submit(String csv, String fileName) throws Exception {

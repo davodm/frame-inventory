@@ -36,7 +36,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
 
         assertThat(frameStore.findHistory(frameId)).singleElement().satisfies(change ->
                 assertThat(change.fieldChanges()).containsExactly(
-                        new FieldChange("description", null, "Initial description")));
+                        new FieldChange("description", "Description", null, "Initial description")));
     }
 
     @Test
@@ -96,7 +96,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 "System",
                 Instant.parse("2026-11-29T09:00:00Z"),
                 null,
-                List.of(new FieldChange("frame", null, "created")));
+                List.of(new FieldChange("frame", "frame", null, "created")));
 
         Frame saved = frameStore.save(new FrameWrite(frame, change));
         Frame reloaded = frameStore.findByFrameId(1_234_604_983L).orElseThrow();
@@ -115,7 +115,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
             assertThat(event.frameVersion()).isZero();
             assertThat(event.type()).isEqualTo(FrameChangeType.CREATED);
             assertThat(event.fieldChanges())
-                    .containsExactly(new FieldChange("frame", null, "created"));
+                    .containsExactly(new FieldChange("frame", "frame", null, "created"));
         });
     }
 
@@ -149,7 +149,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 "Maya Patel",
                 Instant.parse("2026-11-29T10:05:00Z"),
                 null,
-                List.of(new FieldChange("location.postcode", null, "SE1 8SW")));
+                List.of(new FieldChange("location.postcode", "Postcode", null, "SE1 8SW")));
 
         Frame saved = frameStore.save(new FrameWrite(edited, editChange));
         List<FrameChange> history = frameStore.findHistory(frameId);
@@ -158,7 +158,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
         assertThat(saved.location()).isEqualTo(movedLocation);
         assertThat(history).extracting(FrameChange::frameVersion).containsExactly(1L, 0L);
         assertThat(history.getFirst().fieldChanges())
-                .containsExactly(new FieldChange("location.postcode", null, "SE1 8SW"));
+                .containsExactly(new FieldChange("location.postcode", "Postcode", null, "SE1 8SW"));
     }
 
     @Test
@@ -257,6 +257,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 null,
                 List.of(new FieldChange(
                         "externalReferences.BROADSIGN.DISPLAY_UNIT",
+                        "Broadsign display unit ID",
                         "old-value",
                         "new-value")));
 
@@ -287,7 +288,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 "Maya Patel",
                 Instant.parse("2026-11-29T13:01:00Z"),
                 null,
-                List.of(new FieldChange("description", null, "first edit")));
+                List.of(new FieldChange("description", "Description", null, "first edit")));
         frameStore.save(new FrameWrite(firstEdit, update));
         Frame stale = draftFrame(
                 frameId,
@@ -314,7 +315,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 "System",
                 Instant.parse("2026-11-29T13:10:00Z"),
                 Long.MAX_VALUE,
-                List.of(new FieldChange("frame", null, "created")));
+                List.of(new FieldChange("frame", "frame", null, "created")));
 
         assertThatThrownBy(() -> frameStore.save(
                 new FrameWrite(frame, changeWithUnknownImportJob)))
@@ -395,7 +396,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 "Maya Patel",
                 Instant.parse("2026-11-29T15:05:00Z"),
                 null,
-                List.of(new FieldChange("description", null, "edited")));
+                List.of(new FieldChange("description", "Description", null, "edited")));
 
         Frame saved = frameStore.save(new FrameWrite(edited, update));
 
@@ -437,7 +438,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 "Maya Patel",
                 changedAt,
                 null,
-                List.of(new FieldChange("frame", null, "created")));
+                List.of(new FieldChange("frame", "frame", null, "created")));
     }
 
     private static Frame withLinks(Frame frame, Set<Long> linkedFrameIds) {
@@ -458,7 +459,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
 
     private static FieldChange linkChange(long peerId, boolean added) {
         String value = Long.toString(peerId);
-        return new FieldChange("linkedFrameIds." + value, added ? null : value, added ? value : null);
+        return new FieldChange("linkedFrameIds." + value, "Linked frame", added ? null : value, added ? value : null);
     }
 
     private static Frame withExternalReferences(

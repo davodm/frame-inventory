@@ -78,10 +78,6 @@ class FrameChangeEntity {
         return id;
     }
 
-    FrameEntity getFrame() {
-        return frame;
-    }
-
     long getFrameVersion() {
         return frameVersion;
     }

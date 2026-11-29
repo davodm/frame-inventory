@@ -1,12 +1,13 @@
 package com.global.ct.frameinventory.frame.persistence;
 
+import com.global.ct.frameinventory.frame.ChangeDetector;
 import com.global.ct.frameinventory.frame.FieldChange;
 import com.global.ct.frameinventory.frame.Frame;
 import com.global.ct.frameinventory.frame.FrameAlreadyExistsException;
 import com.global.ct.frameinventory.frame.FrameChange;
 import com.global.ct.frameinventory.frame.FrameChangeDraft;
+import com.global.ct.frameinventory.frame.FrameChangeSource;
 import com.global.ct.frameinventory.frame.FrameChangeType;
-import com.global.ct.frameinventory.frame.FrameFieldChanges;
 import com.global.ct.frameinventory.frame.FrameImportCandidate;
 import com.global.ct.frameinventory.frame.FrameImportConflictException;
 import com.global.ct.frameinventory.frame.FrameImportGroup;
@@ -14,6 +15,7 @@ import com.global.ct.frameinventory.frame.FrameImportOutcome;
 import com.global.ct.frameinventory.frame.FrameImportResult;
 import com.global.ct.frameinventory.frame.FrameNotFoundException;
 import com.global.ct.frameinventory.frame.FrameOptions;
+import com.global.ct.frameinventory.frame.FrameSnapshot;
 import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameVersionConflictException;
 import com.global.ct.frameinventory.frame.FrameWrite;
@@ -34,6 +36,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -103,12 +106,13 @@ class JpaFrameStore implements FrameStore {
         applyLinkDelta(entity, peers, links);
 
         List<FieldChange> changes = new ArrayList<>(write.change().fieldChanges());
+        changes.addAll(ChangeDetector.detectLinks(existingLinks, frame.linkedFrameIds()));
         List<FrameChangeEntity> history = new ArrayList<>();
         for (long peerId : affectedPeers) {
-            boolean added = links.added().contains(peerId);
-            changes.add(linkChange(peerId, added));
+            Set<Long> from = links.removed().contains(peerId) ? Set.of(frame.frameId()) : Set.of();
+            Set<Long> to = links.added().contains(peerId) ? Set.of(frame.frameId()) : Set.of();
             history.add(changeEvent(peers.get(peerId), FrameChangeType.UPDATED, write.change(),
-                    List.of(linkChange(frame.frameId(), added))));
+                    ChangeDetector.detectLinks(from, to)));
         }
         history.addFirst(changeEvent(entity, write.change().type(), write.change(), changes));
         changeRepository.saveAllAndFlush(history);
@@ -128,17 +132,18 @@ class JpaFrameStore implements FrameStore {
                         LinkedHashMap::new));
         Set<Long> candidateIds = candidates.keySet();
 
-        List<FrameEntity> beforeLockEntities = frameRepository.findAggregatesByFrameIds(candidateIds);
-        Map<Long, Set<Long>> beforeLockLinks = linksByBusinessId(beforeLockEntities);
+        // Keep managed frame state out of the persistence context until the rows are locked.
+        Map<Long, Set<Long>> beforeLockLinks = new HashMap<>();
+        for (var link : linkRepository.findTouchingByBusinessIds(candidateIds)) {
+            beforeLockLinks.computeIfAbsent(link.getFrameId(), ignored -> new HashSet<>()).add(link.getPeerId());
+        }
         Set<Long> relatedIds = new TreeSet<>(candidateIds);
         candidates.values().stream()
                 .flatMap(candidate -> candidate.linkedFrameIds().stream())
                 .forEach(relatedIds::add);
         beforeLockLinks.values().forEach(relatedIds::addAll);
 
-        Set<Long> existingRelatedIds = frameRepository.findByFrameIdIn(relatedIds).stream()
-                .map(FrameEntity::getFrameId)
-                .collect(Collectors.toCollection(TreeSet::new));
+        Set<Long> existingRelatedIds = new TreeSet<>(frameRepository.findExistingFrameIds(relatedIds));
         for (long frameId : existingRelatedIds) {
             frameRepository.lockVersionByFrameId(frameId)
                     .orElseThrow(() -> new FrameNotFoundException(frameId));
@@ -192,11 +197,8 @@ class JpaFrameStore implements FrameStore {
             Frame desired = desiredFrame(candidate, current, group.changedAt(),
                     finalLinks.getOrDefault(candidate.frameId(), Set.of()));
             desiredFrames.put(candidate.frameId(), desired);
-            List<FieldChange> changes = current == null
-                    ? new ArrayList<>(FrameFieldChanges.created(desired))
-                    : new ArrayList<>(FrameFieldChanges.between(current, desired));
-            changes.addAll(linkChanges(
-                    current == null ? Set.of() : current.linkedFrameIds(), desired.linkedFrameIds()));
+            FrameSnapshot before = current == null ? FrameSnapshot.empty() : FrameSnapshot.from(current);
+            List<FieldChange> changes = ChangeDetector.detect(before, FrameSnapshot.from(desired));
             if (current == null) {
                 outcomes.put(candidate.frameId(), FrameImportOutcome.CREATED);
                 newlyCreatedIds.add(candidate.frameId());
@@ -214,7 +216,7 @@ class JpaFrameStore implements FrameStore {
                 continue;
             }
             Set<Long> desiredLinks = finalLinks.getOrDefault(current.frameId(), current.linkedFrameIds());
-            List<FieldChange> linkChanges = linkChanges(current.linkedFrameIds(), desiredLinks);
+            List<FieldChange> linkChanges = ChangeDetector.detectLinks(current.linkedFrameIds(), desiredLinks);
             if (!linkChanges.isEmpty()) {
                 desiredFrames.put(current.frameId(), copyWithLinksAndTime(current, desiredLinks, group.changedAt()));
                 changesByFrameId.put(current.frameId(), linkChanges);
@@ -269,7 +271,7 @@ class JpaFrameStore implements FrameStore {
         for (long frameId : new TreeSet<>(changesByFrameId.keySet())) {
             FrameChangeDraft change = new FrameChangeDraft(
                     newlyCreatedIds.contains(frameId) ? FrameChangeType.CREATED : FrameChangeType.UPDATED,
-                    com.global.ct.frameinventory.frame.FrameChangeSource.CSV_IMPORT,
+                    FrameChangeSource.CSV_IMPORT,
                     group.actor(),
                     group.changedAt(),
                     group.importJobId(),
@@ -320,17 +322,6 @@ class JpaFrameStore implements FrameStore {
                 current.commercial(), current.externalReferences(), links);
     }
 
-    private static List<FieldChange> linkChanges(Set<Long> before, Set<Long> after) {
-        Set<Long> removed = new TreeSet<>(before);
-        removed.removeAll(after);
-        Set<Long> added = new TreeSet<>(after);
-        added.removeAll(before);
-        List<FieldChange> changes = new ArrayList<>();
-        removed.forEach(id -> changes.add(linkChange(id, false)));
-        added.forEach(id -> changes.add(linkChange(id, true)));
-        return changes;
-    }
-
     private static Set<BusinessLinkPair> linkPairs(Map<Long, Set<Long>> links) {
         Set<BusinessLinkPair> pairs = new HashSet<>();
         links.forEach((frameId, peers) -> peers.forEach(peerId ->
@@ -379,6 +370,12 @@ class JpaFrameStore implements FrameStore {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean existsByFrameId(long frameId) {
+        return frameRepository.existsByFrameId(frameId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Frame> findByFrameIds(Collection<Long> frameIds) {
         if (frameIds.isEmpty()) {
             return List.of();
@@ -420,8 +417,21 @@ class JpaFrameStore implements FrameStore {
     @Override
     @Transactional(readOnly = true)
     public List<FrameChange> findHistory(long frameId) {
-        return changeRepository.findHistory(frameId).stream()
-                .map(mapper::toDomain)
+        return readHistory(frameId, null, null, Pageable.unpaged());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FrameChange> findHistory(long frameId, FrameChangeSource source, HistoryPosition before, int limit) {
+        return readHistory(frameId, source, before, PageRequest.of(0, limit));
+    }
+
+    private List<FrameChange> readHistory(long frameId, FrameChangeSource source, HistoryPosition before,
+            Pageable pageable) {
+        Instant beforeTime = before == null ? null : before.changedAt();
+        Long beforeId = before == null ? null : before.id();
+        return changeRepository.findHistory(frameId, source, beforeTime, beforeId, pageable).stream()
+                .map(change -> mapper.toDomain(change, frameId))
                 .toList();
     }
 
@@ -493,11 +503,6 @@ class JpaFrameStore implements FrameStore {
                     .map(id -> new FrameLinkEntity(frame.getId(), peers.get(id).getId()))
                     .toList());
         }
-    }
-
-    private static FieldChange linkChange(long peerId, boolean added) {
-        String value = Long.toString(peerId);
-        return new FieldChange("linkedFrameIds." + value, added ? null : value, added ? value : null);
     }
 
     private record LinkDelta(Set<Long> added, Set<Long> removed) {
