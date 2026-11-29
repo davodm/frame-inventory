@@ -20,6 +20,9 @@ spring:
           time_zone: UTC
 
 management:
+  health:
+    db:
+      enabled: false
   endpoint:
     health:
       probes:

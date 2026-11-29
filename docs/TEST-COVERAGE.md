@@ -1,6 +1,6 @@
 # Test coverage
 
-This inventory maps 115 backend and 36 frontend test definitions to the [Testing and observability decision](DECISIONS.md#2026-11-29--testing-and-observability). A parameterised test appears once under its source name and may run several cases. Test fixtures and container configurations are excluded.
+This inventory maps 116 backend and 36 frontend test definitions to the [Testing and observability decision](DECISIONS.md#2026-11-29--testing-and-observability). A parameterised test appears once under its source name and may run several cases. Test fixtures and container configurations are excluded.
 
 ## Gaps found in the baseline
 
@@ -11,7 +11,7 @@ This inventory maps 115 backend and 36 frontend test definitions to the [Testing
 | Frontend | Search covered populated results and expired cursors. History covered populated pages and pagination. Both lacked explicit transient-error and empty-state coverage. | Added loading, error, retry, and empty-state assertions for search and filtered history. |
 | Import recovery | The recovery query and staged-file cleanup were tested independently. | Exercised the startup runner against a real job store and staged files. A Compose backend restart also verified that both interrupted statuses became `FAILED` and the staged file was removed. |
 | Search health and recovery | The integration test covered first publication, recovery, and writes during a later outage. | Added HTTP search, liveness, readiness, and search-health assertions during the later outage and verified real query results after catch-up. |
-| MariaDB readiness | The health check was exercised with MariaDB available. | Stopping MariaDB on the disposable stack left liveness and `/api/health` up. Readiness returned `503` after about 30 seconds, beyond the Compose client's four-second timeout. A faster database probe remains an implementation gap. |
+| MariaDB readiness | Stopping MariaDB left liveness up. Readiness returned `503` after Hikari's 30-second connection acquisition timeout. | Verify a readiness `503` within Compose's four-second budget, liveness during the outage, and database-backed requests after recovery. |
 | Metrics | The web slice checked one unavailable search counter increment. Outbox gauges had no direct coverage. | Verify the outbox gauges against MariaDB, search timing on success and unavailability, and import counters and timing on initial, repeat, and partial imports. Oldest pending age is the freshness proxy. |
 | Logs and correlation | Unexpected API exceptions and invalid CSV issues had sanitisation tests. The app generated individual failure references. nginx logged search terms from request URLs and Referer headers. | Verify matching HTTP IDs and worker MDC, ECS summaries without filenames or CSV values, and committed Frame Change events without field values. The nginx format omits query strings and Referer headers. |
 | Compose smoke | The script waited for database readiness, uploaded the supplied CSV via nginx, and read an imported frame. | Added checks for the expected import counts, search visibility, and creating and editing a draft with a matching Frame Change. |
@@ -23,6 +23,12 @@ This inventory maps 115 backend and 36 frontend test definitions to the [Testing
 MariaDB integration · application startup. [Source](../src/backend/src/test/java/com/global/ct/frameinventory/ApplicationTests.java).
 
 - `contextLoads`
+
+### DatabaseReadinessIntegrationTest
+
+MariaDB integration · readiness deadline, liveness, and recovery with a paused database container. [Source](../src/backend/src/test/java/com/global/ct/frameinventory/DatabaseReadinessIntegrationTest.java).
+
+- `readinessFailsWithinTheComposeBudgetAndRecoversWithMariaDb`
 
 ### PersistenceSchemaIntegrationTest
 

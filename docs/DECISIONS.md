@@ -321,7 +321,7 @@ Run the backend tests and the frontend lint, build, and tests for changes in tho
 **Health**
 
 - `/api/health` reports HTTP reachability with service name, status, and timestamp. `/actuator/health/liveness` reports process liveness independently of dependencies.
-- `/actuator/health/readiness` returns `200` when the application and MariaDB are ready to serve database-backed requests and `503` otherwise. Compose gates on this check.
+- `/actuator/health/readiness` returns `200` when the application and MariaDB are ready and `503` otherwise. The database probe waits at most three seconds, inside Compose's four-second HTTP budget. Overlapping probes share one check on the existing pool. Application requests retain their configured Hikari timeouts.
 - `/actuator/health/search` returns `200` when there is a usable active index, including during a rebuild, and `503` until the first index is ready or during an outage. A search outage leaves database-backed readiness intact. Report projection lag through metrics and keep dependency probes bounded.
 
 ## AI review log
