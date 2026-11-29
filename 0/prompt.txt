@@ -1,0 +1,15 @@
+review the changes we've made as a strict senior reviewer:\
+controllers thin? entities leaking? N+1 queries? missing validation? tests that only check mocks? List issues by severity. don’t fix yet.
+
+---
+
+all six findings are valid. Please fix them in this order, one commit each, with a test per fix
+
+1. (P2) History ordering. Don't let callers sample `changedAt` before locking
+2. (P2) No-op detection. In `importGroup`, decide UNCHANGED by comparing normalised editable state (the same rule the API path uses), and use `ChangeDetector` only to describe the change2.
+3. (P3) Link diffs. One owner: `detect()` returns field changes only, and the store alone adds link diffs
+4. (P3) Query parameters. Bind `source` and `limit` with Bean Validation and keep the opaque cursor's custom parsing.
+5. (P3) Paging. Move fetch-limit-plus-one, trimming and cursor creation into the service, which returns items plus `nextCursor`.
+6. (small) load the 9 format definitions once per import job instead of once per changed row.
+
+- add AI review log entries for 1 and 2, then run the full suite

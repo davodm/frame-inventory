@@ -1,0 +1,61 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8M3TKWYCAW34AN1DY7ZB2QZ",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/DECISIONS.md",
+    "src/backend/src/main/java/com/global/ct/frameinventory/Application.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameChangeDraft.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameImportGroup.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameService.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/persistence/JpaFrameStore.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportConfiguration.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportGroupTransaction.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJobRunner.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameApiIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameHistoryApiIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameImportGroupIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameStoreIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportJobStoreIntegrationTest.java"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 7955,
+    "cache_creation_tokens": 55010,
+    "cache_read_tokens": 4296208,
+    "output_tokens": 14461,
+    "api_call_count": 22,
+    "subagent_tokens": {
+      "input_tokens": 168103,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 2047176,
+      "output_tokens": 13891,
+      "api_call_count": 34
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
