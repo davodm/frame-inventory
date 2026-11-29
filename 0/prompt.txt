@@ -1,0 +1,20 @@
+observability next. keep it small and practical, it's a take-home not a prod platform.
+
+
+
+1. request correlation: take X-Request-Id if it's there, otherwise make one. put it in the MDC, send it back in the response header, and use the same value as traceId in problem responses. nginx already forwards the header. the import worker should log with the job id in the MDC so I can follow a job from start to finish.
+2. logs: spring boot's built-in ECS json logging on the console is enough. one INFO line per import (job id, counts, duration) and one per frame change (frame id, version, and the changed field names only, never the values). make sure no CSV rows, request bodies or field values end up in logs.
+3. metrics: import rows by outcome, an import duration timer, and a search latency timer. for freshness, the oldest pending outbox age is enough. don't build actual commit-to-search measurement, just write it down as a known limit.
+4. readiness: with mariadb down it takes \~30s to go 503, which is past the compose timeout. I think it's hikari's default 30s connection timeout. check that and get readiness to fail in about 3s without hurting normal requests.
+
+
+
+for nginx access logs, only change something if the default format actually logs anything sensitive. check and tell me.
+
+
+
+one commit per point with tests. at the end show me a real log line and the /actuator/metrics output.
+
+---
+
+approved, proceed please
