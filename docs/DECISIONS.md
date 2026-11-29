@@ -50,6 +50,24 @@ Data rules:
 - Do not persist the unreliable CSV `location_id` or its duplicated latitude-first `location` text.
 - Defer prototype-only physical dimensions, orientation, slot duration, and plays-per-minute until a feature requires them.
 
+### 2026-11-29 — JPA mapping for the frame aggregate
+
+**Status:** Accepted
+
+Map the scalar state in `frame`, `frame_location`, `frame_format`, and `frame_commercial` as one persistence entity, `FrameEntity`. Use `@SecondaryTable` for the three concern-specific tables and persistence-only `@Embedded` groups for `FrameLocation`, `FrameFormat`, and `FrameCommercial`. Assign each embedded column explicitly to its secondary table.
+
+These persistence types are not domain types. The persistence adapter maps between `FrameEntity` and separate domain records so that domain and application code remain independent of JPA. Records with their own lifecycle or multiplicity—such as format definitions, external references, links, changes, and import jobs—remain separate persistence entities.
+
+Reasons:
+
+- A change to any embedded group dirties the same `FrameEntity`, so the optimistic `frame.version` advances for location-only, format-only, and commercial-only edits as well as changes to the primary table. A shared-primary-key `@OneToOne` child would not automatically increment the root version when only the child changed.
+- Loading a frame produces one predictable query across its primary and secondary tables. This avoids lazy one-to-one N+1 queries during CSV import and OpenSearch index rebuilds. Bulk operations must still page through frames in bounded chunks and clear the persistence context between chunks.
+- Embedded groups are owned value state and have no independent cascade or orphan-removal lifecycle. This avoids missed cascades, accidental orphan deletion, detached-merge surprises, and delete/insert ordering problems when replacing a shared-primary-key child.
+- The MariaDB `POINT` mapping behaves the same in either design. It belongs to the location embeddable, maps to the `frame_location` secondary table, and stores longitude as X and latitude as Y.
+- Keeping domain records separate provides the required persistence seam; turning each group into a JPA entity would not improve domain isolation.
+
+The rejected alternative was a root `FrameEntity` with shared-primary-key `@OneToOne` child entities using `@MapsId`, cascades, and orphan removal. Reconsider that design only if a group gains an independent lifecycle or routinely needs to be loaded without the rest of the frame. The accepted mapping intentionally trades selective fetching for simpler aggregate versioning, fetching, and lifecycle behaviour.
+
 ### 2026-11-28 — Search architecture
 
 **Status:** Accepted
