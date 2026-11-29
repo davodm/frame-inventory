@@ -15,6 +15,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -53,6 +55,20 @@ class ImportMvcTest {
                 .andExpect(jsonPath("$.code").value("IMPORT_FILE_REQUIRED"));
 
         verifyNoInteractions(submissions);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"file", "attachment"})
+    void rejectsMultipleFilesBeforeSubmission(String secondField) throws Exception {
+        mvc.perform(multipart("/api/imports").file(csvPart("file")).file(csvPart(secondField))
+                        .header("X-Request-ID", "duplicate-import-files"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(header().string("X-Request-ID", "duplicate-import-files"))
+                .andExpect(jsonPath("$.code").value("IMPORT_FILE_COUNT_INVALID"))
+                .andExpect(jsonPath("$.traceId").value("duplicate-import-files"));
+
+        verifyNoInteractions(submissions, jobs);
     }
 
     private static MockMultipartFile csvPart(String field) {

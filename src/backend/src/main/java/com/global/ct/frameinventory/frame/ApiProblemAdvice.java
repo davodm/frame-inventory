@@ -11,6 +11,7 @@ import com.global.ct.frameinventory.importing.ImportQueueFullException;
 import com.global.ct.frameinventory.importing.ImportTooManyRowsException;
 import com.global.ct.frameinventory.importing.InvalidCsvContentException;
 import com.global.ct.frameinventory.importing.InvalidImportFileNameException;
+import com.global.ct.frameinventory.importing.MultipleImportFilesException;
 import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
@@ -95,6 +96,12 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
             HttpStatusCode status, WebRequest request) {
         return response(problem(HttpStatus.BAD_REQUEST, "IMPORT_FILE_REQUIRED",
                 "Import file is required", "Send one CSV file in the file multipart field."), headers);
+    }
+
+    @ExceptionHandler(MultipleImportFilesException.class)
+    ProblemDetail multipleImportFiles() {
+        return problem(HttpStatus.BAD_REQUEST, "IMPORT_FILE_COUNT_INVALID",
+                "Too many import files", "Send one CSV file in the file multipart field.");
     }
 
     @Override
