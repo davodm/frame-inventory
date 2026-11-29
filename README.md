@@ -105,6 +105,6 @@ Pass a checkpoint ID or commit SHA to open a different entry. Commits with captu
 
 - Permanent search outbox failures are retained for inspection. Rebuilding can restore the search document. Replay of individual failed entries is unimplemented.
 - ARM64 Compose was verified. AMD64 runtime verification remains open after an executable-format error in the local test environment.
-- Direct verification remains open for paging through an edit in the active index, crashing after indexing before outbox acknowledgment, and restarting around the alias switch.
+- Direct verification remains open for crashing after indexing before outbox acknowledgment and restarting around the alias switch.
 
 See the [requirements check](docs/REQUIREMENTS-CHECK.md) for evidence, submission status, and the remaining verification steps.

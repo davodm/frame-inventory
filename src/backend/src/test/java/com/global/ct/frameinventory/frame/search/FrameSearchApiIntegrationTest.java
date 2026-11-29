@@ -1,7 +1,9 @@
 package com.global.ct.frameinventory.frame.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -23,6 +25,7 @@ import com.global.ct.frameinventory.frame.FrameLocation;
 import com.global.ct.frameinventory.frame.FrameStatus;
 import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameWrite;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +37,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -53,6 +58,7 @@ class FrameSearchApiIntegrationTest extends MariaDbIntegrationTest {
     @Autowired private FrameStore frames;
     @Autowired private FrameIndexRebuilder rebuild;
     @Autowired private OpenSearchFrameIndex index;
+    @Autowired private FrameOutboxIndexer indexer;
 
     @BeforeAll
     void seedSearch() throws Exception {
@@ -154,9 +160,53 @@ class FrameSearchApiIntegrationTest extends MariaDbIntegrationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("cursor"));
     }
 
+    @Test
+    void cursorKeepsItsOriginalOrderWhenAnEditMovesAFrameInTheActiveIndex() throws Exception {
+        long first = 2_600_000_001L;
+        long second = 2_600_000_002L;
+        long third = 2_600_000_003L;
+        for (long id : List.of(first, second, third)) {
+            save(id, "Cursor edit frame", null, "Cursor edit fixture", null, null, FrameStatus.LIVE, null, null);
+        }
+        publishRebuild();
+        String active = index.activeIndex();
+
+        JsonNode page = result(cursorEditSearch().param("limit", "1"));
+        assertThat(ids(page)).containsExactly(first);
+        List<Long> snapshotIds = new ArrayList<>(ids(page));
+
+        String path = "/api/frames/" + first;
+        String etag = mvc.perform(get(path)).andExpect(status().isOk())
+                .andReturn().getResponse().getHeader(HttpHeaders.ETAG);
+        mvc.perform(put(path).header(HttpHeaders.IF_MATCH, etag).contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"LIVE","description":"Updated cursor fixture",
+                                 "location":{"region":"Cursor edit fixture"},
+                                 "format":{},"commercial":{},"externalReferences":[]}
+                                """))
+                .andExpect(status().isOk());
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+            assertThat(indexer.deliver(active, null)).isTrue();
+            assertThat(ids(cursorEditSearch())).containsExactly(second, third, first);
+        });
+
+        for (int remaining = 0; remaining < 2; remaining++) {
+            String cursor = page.path("nextCursor").asText();
+            assertThat(cursor).isNotBlank();
+            page = result(cursorEditSearch().param("limit", "1").param("cursor", cursor));
+            snapshotIds.addAll(ids(page));
+        }
+        assertThat(snapshotIds).containsExactly(first, second, third);
+        assertThat(page.path("nextCursor").isNull()).isTrue();
+    }
+
     private List<Long> ids(MockHttpServletRequestBuilder request) throws Exception {
+        return ids(result(request));
+    }
+
+    private static List<Long> ids(JsonNode page) {
         List<Long> ids = new ArrayList<>();
-        for (JsonNode item : result(request).get("items")) {
+        for (JsonNode item : page.get("items")) {
             ids.add(item.get("frameId").asLong());
         }
         return ids;
@@ -168,6 +218,10 @@ class FrameSearchApiIntegrationTest extends MariaDbIntegrationTest {
 
     private static MockHttpServletRequestBuilder search() {
         return get("/api/frames").param("sort", "frameId:asc");
+    }
+
+    private static MockHttpServletRequestBuilder cursorEditSearch() {
+        return get("/api/frames").param("region", "Cursor edit fixture").param("sort", "updatedAt:asc");
     }
 
     private void save(long id, String name, String description, String region, String postcode,
