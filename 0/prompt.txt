@@ -1,0 +1,19 @@
+this project as an excercise and we are in the middle of building it.
+
+act as senior software engineer, propose a test strategy and an observability baseline proportionate to the project:
+
+- which tests at which layer (unit, web slice, Testcontainers integration, frontend, smoke) and what each must prove
+- what to log and what never to log; request correlation
+- which metrics matter for imports and search
+- what the health endpoint should report
+
+-no code.
+
+---
+
+I agree, first add a decision "Testing and observability" to docs/DECISIONS.md in the same format as the existing entries, based on the exploration above and the decision.
+then, list every backend and frontend test and map them to "Testing and observability". Show the gaps, then add the missing tests, smallest first.
+
+---
+
+this is good. commit what you have now as one commit: the decision, TEST-COVERAGE.md, the new tests and the smoke changes. then we'll go through the open gaps one at a time, not all together.

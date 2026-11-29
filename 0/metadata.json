@@ -1,0 +1,59 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8MHJGHAFVB0WG2WZN9SW0BY",
+  "session_id": "01a22903-2c0c-7c52-b44a-31dfeb585cc6",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T20:57:31.655619Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    "docs/DECISIONS.md",
+    "docs/TEST-COVERAGE.md",
+    "scripts/smoke.sh",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameApiIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameEditApiIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameWriteMvcTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/search/FrameIndexStartupIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/search/FrameSearchSyncStoreIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/CsvFrameReaderTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportJobStoreIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportMvcTest.java",
+    "src/frontend/src/App.test.tsx"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "4f9e32f0e1f3",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 289,
+    "cache_creation_tokens": 154719,
+    "cache_read_tokens": 6625357,
+    "output_tokens": 33666,
+    "api_call_count": 60
+  },
+  "session_token_usage": {
+    "input_tokens": 289,
+    "cache_creation_tokens": 154719,
+    "cache_read_tokens": 6625357,
+    "output_tokens": 33666,
+    "api_call_count": 60
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 1,
+      "credentialed_uri": 0,
+      "entropy": 1,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
