@@ -288,6 +288,30 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
     }
 
     @Test
+    void countsBlankAndInvalidRecordsTowardsTheUploadLimitBeforeCreatingAJob() throws Exception {
+        int before = jobCount();
+        String[] rows = fixture().replace("1234925700", "2200009001").lines().toArray(String[]::new);
+        String atLimit = String.join("\n", rows[0], rows[1], "invalid-row", "") + "\n".repeat(9_998);
+
+        submit(atLimit + "\n", "above-row-limit.csv")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("TOO_MANY_ROWS"));
+        assertThat(jobCount()).isEqualTo(before);
+
+        long id = jobId(submit(atLimit, "at-row-limit.csv")
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
+        awaitTerminal(id);
+        mvc.perform(get("/api/imports/{jobId}", id))
+                .andExpect(jsonPath("$.status").value("COMPLETED_WITH_ERRORS"))
+                .andExpect(jsonPath("$.totalRows").value(10_000))
+                .andExpect(jsonPath("$.createdRows").value(1))
+                .andExpect(jsonPath("$.invalidRows").value(9_999))
+                .andExpect(jsonPath("$.issues.length()").value(100))
+                .andExpect(jsonPath("$.issuesTruncated").value(true));
+    }
+
+    @Test
     void rejectsInvalidHeadersAndOversizedFilesBeforeCreatingAJob() throws Exception {
         int before = jobCount();
         String csv = fixture();

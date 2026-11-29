@@ -8,6 +8,7 @@ import com.global.ct.frameinventory.importing.CsvHeaderValidationException;
 import com.global.ct.frameinventory.importing.ImportFileTooLargeException;
 import com.global.ct.frameinventory.importing.ImportJobNotFoundException;
 import com.global.ct.frameinventory.importing.ImportQueueFullException;
+import com.global.ct.frameinventory.importing.ImportTooManyRowsException;
 import com.global.ct.frameinventory.importing.InvalidImportFileNameException;
 import java.net.URI;
 import java.util.Comparator;
@@ -149,6 +150,12 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ImportFileTooLargeException.class)
     ProblemDetail importFileTooLargeException() {
         return importFileTooLarge();
+    }
+
+    @ExceptionHandler(ImportTooManyRowsException.class)
+    ProblemDetail tooManyImportRows(ImportTooManyRowsException exception) {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "TOO_MANY_ROWS", "CSV has too many rows",
+                exception.getMessage());
     }
 
     @ExceptionHandler(InvalidImportFileNameException.class)

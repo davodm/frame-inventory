@@ -69,6 +69,15 @@ class CsvFrameReaderTest {
     }
 
     @Test
+    void stopsReadingAStagedFileWithMoreThanTenThousandDataRecords() throws IOException {
+        byte[] data = (fixtureHeader() + "\r\n" + "invalid-row\r\n".repeat(10_001))
+                .getBytes(StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> reader(Set.of()).read(new ByteArrayInputStream(data), FORMAT_CODES))
+                .hasMessageContaining("10,000");
+    }
+
+    @Test
     void marksEveryOccurrenceOfADuplicateFrameIdInvalid() throws IOException {
         String row = fixtureLines().get(1);
 

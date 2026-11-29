@@ -42,7 +42,7 @@ class ImportSubmissionService {
         }
         String fileName = ImportFileStorage.safeFileName(upload.getOriginalFilename());
         try (InputStream source = upload.getInputStream()) {
-            reader.validateHeader(source);
+            reader.validateUpload(source);
         }
         Path staged = files.stage(upload);
         boolean reserved = false;

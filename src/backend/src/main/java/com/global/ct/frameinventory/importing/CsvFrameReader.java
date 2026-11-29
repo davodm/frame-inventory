@@ -7,16 +7,21 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PushbackInputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.charset.CodingErrorAction;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.apache.commons.csv.CSVException;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
@@ -24,6 +29,7 @@ import org.apache.commons.csv.CSVRecord;
 public final class CsvFrameReader {
 
     static final long APPLICATION_ID_START = 3_000_000_000L;
+    private static final int MAX_DATA_RECORDS = 10_000;
 
     private static final CSVFormat CSV_FORMAT = CSVFormat.RFC4180.builder()
             .setIgnoreEmptyLines(false)
@@ -43,19 +49,15 @@ public final class CsvFrameReader {
         try (InputStream withoutBom = withoutUtf8Bom(source);
                 InputStreamReader reader = utf8Reader(withoutBom);
                 CSVParser parser = CSV_FORMAT.parse(reader)) {
-            List<CSVRecord> records = parser.getRecords();
-            if (records.isEmpty()) {
-                throw new CsvHeaderValidationException(List.of(
-                        new CsvHeaderValidationException.HeaderIssue(
-                                "header", "HEADER_REQUIRED", "CSV header is required")));
-            }
-
-            List<String> headers = records.getFirst().toList();
-            CsvFrameHeader.validateHeaders(headers);
+            var records = parser.iterator();
+            List<String> headers = readHeaders(records);
             Map<String, Integer> headerIndexes = CsvFrameHeader.headerIndexes(headers);
-            List<RowDraft> drafts = records.stream().skip(1)
-                    .map(record -> rowMapper.mapRow(record, headers.size(), headerIndexes))
-                    .toList();
+            List<RowDraft> drafts = new ArrayList<>();
+            while (records.hasNext()) {
+                CSVRecord record = records.next();
+                checkRowLimit(record);
+                drafts.add(rowMapper.mapRow(record, headers.size(), headerIndexes));
+            }
             applyDuplicateIdRule(drafts);
             applyFormatRule(drafts, formatCodes);
             Map<Long, Set<Long>> existingLinks = findExistingLinks(drafts);
@@ -72,18 +74,39 @@ public final class CsvFrameReader {
         }
     }
 
-    public void validateHeader(InputStream source) throws IOException {
+    public void validateUpload(InputStream source) throws IOException {
         Objects.requireNonNull(source, "source");
         try (InputStream withoutBom = withoutUtf8Bom(source);
                 InputStreamReader reader = utf8Reader(withoutBom);
                 CSVParser parser = CSV_FORMAT.parse(reader)) {
             var records = parser.iterator();
-            if (!records.hasNext()) {
-                throw new CsvHeaderValidationException(List.of(
-                        new CsvHeaderValidationException.HeaderIssue(
-                                "header", "HEADER_REQUIRED", "CSV header is required")));
+            readHeaders(records);
+            try {
+                records.forEachRemaining(CsvFrameReader::checkRowLimit);
+            } catch (UncheckedIOException exception) {
+                // The worker reports unreadable CSV data through the Import Job.
+                if (!(exception.getCause() instanceof CSVException
+                        || exception.getCause() instanceof CharacterCodingException)) {
+                    throw exception.getCause();
+                }
             }
-            CsvFrameHeader.validateHeaders(records.next().toList());
+        }
+    }
+
+    private static List<String> readHeaders(Iterator<CSVRecord> records) {
+        if (!records.hasNext()) {
+            throw new CsvHeaderValidationException(List.of(
+                    new CsvHeaderValidationException.HeaderIssue(
+                            "header", "HEADER_REQUIRED", "CSV header is required")));
+        }
+        List<String> headers = records.next().toList();
+        CsvFrameHeader.validateHeaders(headers);
+        return headers;
+    }
+
+    private static void checkRowLimit(CSVRecord record) {
+        if (record.getRecordNumber() - 1 > MAX_DATA_RECORDS) {
+            throw new ImportTooManyRowsException();
         }
     }
 

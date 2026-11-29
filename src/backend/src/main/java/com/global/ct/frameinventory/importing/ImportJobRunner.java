@@ -71,20 +71,20 @@ class ImportJobRunner {
                     .filter(CsvFrameReader.InvalidRow.class::isInstance)
                     .map(CsvFrameReader.InvalidRow.class::cast)
                     .toList();
-            List<ImportIssue> allIssues = invalidRows.stream()
-                    .flatMap(row -> row.issues().stream())
+            List<ImportIssue> reportedIssues = invalidRows.stream()
+                    .flatMap(row -> row.issues().stream().sorted(issueOrderWithinRow()))
+                    .limit(ISSUE_LIMIT + 1L)
                     .map(issue -> new ImportIssue(
                             issue.line(), issue.frameId(), ImportIssueSeverity.ERROR,
                             issue.field(), issue.code(), issue.message()))
-                    .sorted(issueOrder())
                     .toList();
             jobs.recordValidation(
                     jobId,
                     result.rows().size(),
                     invalidRows.size(),
                     0,
-                    allIssues.stream().limit(ISSUE_LIMIT).toList(),
-                    allIssues.size() > ISSUE_LIMIT);
+                    reportedIssues.subList(0, Math.min(reportedIssues.size(), ISSUE_LIMIT)),
+                    reportedIssues.size() > ISSUE_LIMIT);
 
             List<CsvFrameReader.ValidRow> validRows = result.rows().stream()
                     .filter(CsvFrameReader.ValidRow.class::isInstance)
@@ -174,10 +174,9 @@ class ImportJobRunner {
         }
     }
 
-    private static Comparator<ImportIssue> issueOrder() {
-        return Comparator.comparing(ImportIssue::line, Comparator.nullsLast(Long::compareTo))
-                .thenComparing(ImportIssue::field, Comparator.nullsLast(String::compareTo))
-                .thenComparing(ImportIssue::code);
+    private static Comparator<CsvFrameReader.RowIssue> issueOrderWithinRow() {
+        return Comparator.comparing(CsvFrameReader.RowIssue::field, Comparator.nullsLast(String::compareTo))
+                .thenComparing(CsvFrameReader.RowIssue::code);
     }
 
     private static String summary(ImportJob job) {
