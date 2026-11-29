@@ -1,0 +1,20 @@
+this is a take-home exercise. we are in the middle of building up the project.
+propose the rules for POST /api/imports:&#x20;
+matching key; what happens to new, changed, unchanged and invalid rows; partial success vs all-or-nothing (trade-offs); duplicates inside one file; transaction size; header validation and unknown columns; coordinates when latitude/longitude are blank or disagree with location; file size limit; what the response report contains; and how history records imported changes.
+no code.
+
+---
+
+partly agreed. Keep: match only on frame_id; a new ID ≥ 3,000,000,000 is invalid; partial success; every occurrence of a duplicated frame_id is invalid; strict headers with 422; 10 MiB -> 413 before any job exists; 202 + Location; COMPLETED_WITH_ERRORS; capped issue list; history actor captured at submission.
+
+review the below and correct me if i'm wrong:
+
+1. links: the legacy list includes the frame itself, so strip the self-reference. frame_link has foreign keys on both frames, so per-row transactions fail.
+2. timestamps: use CSV created_date/modified_date only on insert. on update, updatedAt is the commit time, so it never moves backwards.
+3. status: the import is authoritative for status and status_reason, with the same status-reason validation as the API
+4. all writes go through FrameStore in the same transaction as history, so we can cover the search sync later
+5. async: keep the upload in a temp file until the job finishes, then delete it. one worker runs jobs one at a time. On startup, mark PENDING/RUNNING jobs from a previous run as FAILED and remove stale temp files
+6. headers: require the columns we map. accept the known ignored ones without requiring them. Reject unknown, duplicate or blank headers
+7. schema: list the migration needed for the new statuses, outcome counts and issues JSON, and amend the persistence decision rather than rewriting it
+
+confirm or challenge each point, then record a "CSV import" decision in the same format as the others
