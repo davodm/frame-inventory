@@ -138,12 +138,49 @@ class FrameApiIntegrationTest extends MariaDbIntegrationTest {
         Instant createdAt = Instant.parse(body.get("createdAt").asText());
         assertThat(body.get("updatedAt").asText()).isEqualTo(body.get("createdAt").asText());
         assertThat(frameStore.findHistory(body.get("frameId").longValue()))
-                .singleElement().satisfies(change -> assertThat(change.changedAt()).isEqualTo(createdAt));
+                .singleElement().satisfies(change -> {
+                    assertThat(change.changedAt()).isEqualTo(createdAt);
+                    assertThat(change.fieldChanges()).containsExactlyInAnyOrder(
+                            initial("description", "Frame above the concourse"),
+                            initial("status", "DRAFT"),
+                            initial("location.siteNo", "0159"),
+                            initial("location.inventorySiteNo", "1442"),
+                            initial("location.siteName", "Waterloo"),
+                            initial("location.address", "Concourse"),
+                            initial("location.region", "London"),
+                            initial("location.countryCode", "UK"),
+                            initial("location.town", "London"),
+                            initial("location.postcode", "SE1 8SW"),
+                            initial("location.coordinates.latitude", "51.5036"),
+                            initial("location.coordinates.longitude", "-0.1143"),
+                            initial("location.environment", "RAIL"),
+                            initial("location.distanceToClosestSchool", "190"),
+                            initial("location.panelNumber", "01"),
+                            initial("format.formatCode", "6_SHEET"),
+                            initial("format.displayType", "DIGITAL"),
+                            initial("format.illuminationTypeId", "2"),
+                            initial("format.numberOfSlots", "6"),
+                            initial("format.sizeCode", "D06"),
+                            initial("format.aspectRatioCode", "D6LT"),
+                            initial("format.pixelHeight", "1920"),
+                            initial("format.pixelWidth", "1080"),
+                            initial("format.sizeClass", "SMALL"),
+                            initial("commercial.impactWeight", "0.2171"),
+                            initial("commercial.productionRateCard", "125.50"),
+                            initial("commercial.pricingGrade", "CORE"),
+                            initial("commercial.premium", "false"),
+                            initial("externalReferences.BROADSIGN.DISPLAY_UNIT", "Ab-001"),
+                            initial("externalReferences.PRICING.PRICE_ENTITY", "RSINL"));
+                });
 
         mvc.perform(get(created.getResponse().getHeader(HttpHeaders.LOCATION)))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ETAG, created.getResponse().getHeader(HttpHeaders.ETAG)))
                 .andExpect(content().string(response));
+    }
+
+    private static FieldChange initial(String field, String value) {
+        return new FieldChange(field, null, value);
     }
 
     @ParameterizedTest
@@ -155,12 +192,18 @@ class FrameApiIntegrationTest extends MariaDbIntegrationTest {
             {"status":"DRAFT","location":{"panelNumber":"00001"}} | location.panelNumber | INVALID_LENGTH
             {"status":"DRAFT","location":{"countryCode":"U "}} | location.countryCode | INVALID_VALUE
             {"status":"DRAFT","format":{"illuminationTypeId":4}} | format.illuminationTypeId | OUT_OF_RANGE
+            {"status":"DRAFT","format":{"illuminationTypeId":256}} | format.illuminationTypeId | OUT_OF_RANGE
+            {"status":"DRAFT","format":{"numberOfSlots":32768}} | format.numberOfSlots | OUT_OF_RANGE
+            {"status":"DRAFT","format":{"pixelWidth":2147483648}} | format.pixelWidth | OUT_OF_RANGE
+            {"status":"DRAFT","location":{"inventorySiteNo":9223372036854775808}} | location.inventorySiteNo | OUT_OF_RANGE
             {"status":"DRAFT","format":{"formatCode":"NO_SUCH_FORMAT"}} | format.formatCode | UNKNOWN_FORMAT
             {"status":"DRAFT","format":{"formatCode":"6_SHEET "}} | format.formatCode | UNKNOWN_FORMAT
             {"status":"DRAFT","format":{"formatCode":"6_sheet"}} | format.formatCode | UNKNOWN_FORMAT
             {"status":"DRAFT","commercial":{"impactWeight":1.23456}} | commercial.impactWeight | INVALID_PRECISION
+            {"status":"DRAFT","commercial":{"impactWeight":1e2147483647}} | commercial.impactWeight | INVALID_PRECISION
             {"status":"DRAFT","externalReferences":[{"system":"PRICING","type":"FRAME","value":"A"}]} | externalReferences[0].type | INVALID_REFERENCE_KIND
             {"status":"DRAFT","externalReferences":[{"system":"PRICING","type":"PRICE_ENTITY","value":" "}]} | externalReferences[0].value | REQUIRED
+            {"status":"DRAFT","externalReferences":[{"system":"PRICING","type":"PRICE_ENTITY","value":"\u2003"}]} | externalReferences[0].value | REQUIRED
             {"status":"DRAFT","externalReferences":[{"system":"PRICING","type":"PRICE_ENTITY","value":"A"},{"system":"PRICING","type":"PRICE_ENTITY","value":"B"}]} | externalReferences[1].type | DUPLICATE_REFERENCE_KIND
             """)
     void reportsAFieldErrorForInvalidFrameState(String body, String field, String code) throws Exception {
@@ -185,6 +228,8 @@ class FrameApiIntegrationTest extends MariaDbIntegrationTest {
     @ValueSource(strings = {
         "{",
         "{\"status\":\"draft\"}",
+        "{\"status\":\" DRAFT \"}",
+        "{\"status\":\"DRAFT\",\"format\":{\"displayType\":\" DIGITAL \"}}",
         "{\"status\":0}",
         "{\"status\":\"DRAFT\",\"frameId\":123}",
         "{\"status\":\"DRAFT\",\"description\":123}",
@@ -225,7 +270,19 @@ class FrameApiIntegrationTest extends MariaDbIntegrationTest {
     }
 
     private static Stream<String> invalidActors() {
-        return Stream.of(null, "", "   ", "a".repeat(129));
+        return Stream.of(null, "", "   ", "\u2003", "a".repeat(129));
+    }
+
+    @Test
+    void rejectsMultipleActorHeaders() throws Exception {
+        mvc.perform(post("/api/frames")
+                        .header("X-User", "operator-a", "operator-b")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"status":"DRAFT"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ACTOR_REQUIRED"));
     }
 
     @ParameterizedTest

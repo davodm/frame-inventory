@@ -3,7 +3,6 @@ package com.global.ct.frameinventory.frame.persistence;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -17,11 +16,13 @@ interface FrameLinkJpaRepository extends JpaRepository<FrameLinkEntity, FrameLin
             """)
     List<FrameLinkEntity> findTouching(@Param("framePks") Collection<Long> framePks);
 
-    @Modifying(flushAutomatically = true)
-    @Query("""
-            DELETE FROM FrameLinkEntity link
-            WHERE link.id.lowerFramePk = :framePk
-               OR link.id.upperFramePk = :framePk
-            """)
-    void deleteTouching(@Param("framePk") long framePk);
+    @Query(value = """
+            SELECT peer.frame_id
+            FROM frame source
+            JOIN frame_link link ON link.lower_frame_pk = source.id OR link.upper_frame_pk = source.id
+            JOIN frame peer ON peer.id = CASE
+                WHEN link.lower_frame_pk = source.id THEN link.upper_frame_pk ELSE link.lower_frame_pk END
+            WHERE source.frame_id = :frameId
+            """, nativeQuery = true)
+    List<Long> findPeerBusinessIds(@Param("frameId") long frameId);
 }

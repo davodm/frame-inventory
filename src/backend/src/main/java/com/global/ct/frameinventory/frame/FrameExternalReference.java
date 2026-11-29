@@ -13,13 +13,17 @@ public record FrameExternalReference(
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException("external reference value is required");
         }
-        if (system == ExternalSystem.PRICING
-                && type != ExternalReferenceType.PRICE_ENTITY) {
-            throw new IllegalArgumentException("Pricing references must use PRICE_ENTITY");
+        if (!isValidKind(system, type)) {
+            throw new IllegalArgumentException("External Reference type must be valid for its system");
         }
-        if (system == ExternalSystem.BROADSIGN
-                && type == ExternalReferenceType.PRICE_ENTITY) {
-            throw new IllegalArgumentException("Broadsign references cannot use PRICE_ENTITY");
-        }
+    }
+
+    static boolean isValidKind(ExternalSystem system, ExternalReferenceType type) {
+        return switch (system) {
+            case PRICING -> type == ExternalReferenceType.PRICE_ENTITY;
+            case BROADSIGN -> type == ExternalReferenceType.DISPLAY_UNIT
+                    || type == ExternalReferenceType.FRAME
+                    || type == ExternalReferenceType.DOMAIN;
+        };
     }
 }

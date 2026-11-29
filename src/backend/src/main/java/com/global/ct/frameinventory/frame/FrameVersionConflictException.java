@@ -2,7 +2,7 @@ package com.global.ct.frameinventory.frame;
 
 public class FrameVersionConflictException extends RuntimeException {
 
-    FrameVersionConflictException(long frameId) {
+    public FrameVersionConflictException(long frameId) {
         super("No supplied version matches frame " + frameId);
     }
 

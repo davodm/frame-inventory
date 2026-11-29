@@ -1,7 +1,9 @@
 package com.global.ct.frameinventory.frame;
 
 import jakarta.validation.Valid;
+import jakarta.validation.Validator;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import java.net.URI;
 import java.util.List;
 import org.springframework.http.HttpHeaders;
@@ -21,9 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 class FrameController {
 
     private final FrameService frames;
+    private final Validator validator;
 
-    FrameController(FrameService frames) {
+    FrameController(FrameService frames, Validator validator) {
         this.frames = frames;
+        this.validator = validator;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -54,11 +58,14 @@ class FrameController {
         return FrameResponse.from(frame);
     }
 
-    private static String requireActor(List<String> values) {
-        if (values.size() != 1 || values.getFirst().isBlank() || values.getFirst().length() > 128) {
+    private String requireActor(List<String> values) {
+        if (!validator.validate(new ActorHeader(values)).isEmpty()) {
             throw new InvalidActorException();
         }
         return values.getFirst();
+    }
+
+    private record ActorHeader(@Size(min = 1, max = 1) List<@NonBlankValue @Size(max = 128) String> values) {
     }
 
     static class InvalidActorException extends RuntimeException {

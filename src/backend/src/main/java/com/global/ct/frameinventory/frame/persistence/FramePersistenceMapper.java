@@ -2,7 +2,9 @@ package com.global.ct.frameinventory.frame.persistence;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.global.ct.frameinventory.frame.FieldChange;
 import com.global.ct.frameinventory.frame.Frame;
 import com.global.ct.frameinventory.frame.FrameChange;
@@ -27,9 +29,12 @@ class FramePersistenceMapper {
             new GeometryFactory(new PrecisionModel(), WGS_84_SRID);
 
     private final ObjectMapper objectMapper;
+    private final ObjectReader historyReader;
 
     FramePersistenceMapper(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
+        historyReader = objectMapper.readerFor(new TypeReference<List<FrameChangeJson>>() { })
+                .without(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
     }
 
     void apply(
@@ -215,7 +220,7 @@ class FramePersistenceMapper {
 
     private List<FrameChangeJson> fromJson(String json) {
         try {
-            return objectMapper.readValue(json, new TypeReference<>() { });
+            return historyReader.readValue(json);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Could not deserialize frame changes", exception);
         }

@@ -11,12 +11,33 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest
 class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
 
     @Autowired
     private FrameStore frameStore;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Test
+    void readsStoredHistoryWithExtraProperties() {
+        long frameId = 1_300_100_001L;
+        Instant changedAt = Instant.parse("2026-11-29T11:00:00Z");
+        frameStore.save(new FrameWrite(draftFrame(frameId, null, changedAt, 0), createdChange(changedAt)));
+        jdbc.update("""
+                UPDATE frame_change SET field_changes = ?
+                WHERE frame_pk = (SELECT id FROM frame WHERE frame_id = ?)
+                """, """
+                [{"field":"description","before":null,"after":"Initial description","displayHint":"text"}]
+                """, frameId);
+
+        assertThat(frameStore.findHistory(frameId)).singleElement().satisfies(change ->
+                assertThat(change.fieldChanges()).containsExactly(
+                        new FieldChange("description", null, "Initial description")));
+    }
 
     @Test
     void savesAndReloadsACompleteFrameWithItsCreationHistory() {
@@ -159,6 +180,51 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 .containsExactly(secondFrameId);
         assertThat(frameStore.findByFrameId(secondFrameId).orElseThrow().linkedFrameIds())
                 .containsExactly(firstFrameId);
+        assertThat(frameStore.findByFrameId(firstFrameId).orElseThrow().version()).isEqualTo(1);
+        assertThat(frameStore.findHistory(firstFrameId).getFirst().fieldChanges())
+                .containsExactly(linkChange(secondFrameId, true));
+        assertThat(frameStore.findHistory(secondFrameId)).singleElement().satisfies(change -> {
+            assertThat(change.type()).isEqualTo(FrameChangeType.CREATED);
+            assertThat(change.frameVersion()).isZero();
+            assertThat(change.fieldChanges()).contains(linkChange(firstFrameId, true));
+        });
+
+        long unaffectedId = 3_000_000_203L;
+        Instant peerCreatedAt = Instant.parse("2026-11-29T11:02:00Z");
+        frameStore.save(new FrameWrite(
+                withLinks(draftFrame(unaffectedId, null, peerCreatedAt, 0), Set.of(secondFrameId)),
+                createdChange(peerCreatedAt)));
+        long addedPeerId = 3_000_000_204L;
+        frameStore.save(new FrameWrite(
+                draftFrame(addedPeerId, null, peerCreatedAt, 0), createdChange(peerCreatedAt)));
+
+        Frame beforeRemoval = frameStore.findByFrameId(secondFrameId).orElseThrow();
+        Instant removedAt = Instant.parse("2026-11-29T11:03:00Z");
+        Frame afterRemoval = frameStore.save(new FrameWrite(
+                withLinks(beforeRemoval, Set.of(unaffectedId, addedPeerId)),
+                new FrameChangeDraft(FrameChangeType.UPDATED, FrameChangeSource.CSV_IMPORT,
+                        "link-importer", removedAt, null, List.of())));
+
+        assertThat(afterRemoval.version()).isEqualTo(beforeRemoval.version() + 1);
+        assertThat(afterRemoval.updatedAt()).isAfter(beforeRemoval.updatedAt());
+        assertThat(afterRemoval.linkedFrameIds()).containsExactlyInAnyOrder(unaffectedId, addedPeerId);
+        assertThat(frameStore.findHistory(secondFrameId).getFirst().fieldChanges())
+                .containsExactly(linkChange(firstFrameId, false), linkChange(addedPeerId, true));
+        assertThat(frameStore.findByFrameId(firstFrameId).orElseThrow().linkedFrameIds()).isEmpty();
+        assertThat(frameStore.findByFrameId(firstFrameId).orElseThrow().version()).isEqualTo(2);
+        assertThat(frameStore.findHistory(firstFrameId).getFirst()).satisfies(change -> {
+            assertThat(change.type()).isEqualTo(FrameChangeType.UPDATED);
+            assertThat(change.frameVersion()).isEqualTo(2);
+            assertThat(change.source()).isEqualTo(FrameChangeSource.CSV_IMPORT);
+            assertThat(change.actor()).isEqualTo("link-importer");
+            assertThat(change.changedAt()).isEqualTo(removedAt);
+            assertThat(change.fieldChanges()).containsExactly(linkChange(secondFrameId, false));
+        });
+        assertThat(frameStore.findByFrameId(unaffectedId).orElseThrow().version()).isZero();
+        assertThat(frameStore.findHistory(unaffectedId)).hasSize(1);
+        assertThat(frameStore.findByFrameId(addedPeerId).orElseThrow().version()).isEqualTo(1);
+        assertThat(frameStore.findHistory(addedPeerId).getFirst().fieldChanges())
+                .containsExactly(linkChange(secondFrameId, true));
     }
 
     @Test
@@ -238,11 +304,10 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
     @Test
     void rollsBackTheFrameWhenItsHistoryCannotBeWritten() {
         long frameId = 3_000_000_402L;
-        Frame frame = draftFrame(
-                frameId,
-                null,
-                Instant.parse("2026-11-29T13:10:00Z"),
-                0);
+        long peerId = 3_000_000_403L;
+        Instant changedAt = Instant.parse("2026-11-29T13:10:00Z");
+        frameStore.save(new FrameWrite(draftFrame(peerId, null, changedAt, 0), createdChange(changedAt)));
+        Frame frame = withLinks(draftFrame(frameId, null, changedAt, 0), Set.of(peerId));
         FrameChangeDraft changeWithUnknownImportJob = new FrameChangeDraft(
                 FrameChangeType.CREATED,
                 FrameChangeSource.CSV_IMPORT,
@@ -255,6 +320,11 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 new FrameWrite(frame, changeWithUnknownImportJob)))
                 .isInstanceOf(RuntimeException.class);
         assertThat(frameStore.findByFrameId(frameId)).isEmpty();
+        assertThat(frameStore.findByFrameId(peerId).orElseThrow()).satisfies(peer -> {
+            assertThat(peer.version()).isZero();
+            assertThat(peer.linkedFrameIds()).isEmpty();
+        });
+        assertThat(frameStore.findHistory(peerId)).hasSize(1);
     }
 
     @Test
@@ -384,6 +454,11 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 frame.commercial(),
                 frame.externalReferences(),
                 linkedFrameIds);
+    }
+
+    private static FieldChange linkChange(long peerId, boolean added) {
+        String value = Long.toString(peerId);
+        return new FieldChange("linkedFrameIds." + value, added ? null : value, added ? value : null);
     }
 
     private static Frame withExternalReferences(

@@ -19,6 +19,13 @@ interface FrameJpaRepository extends JpaRepository<FrameEntity, Long> {
             """)
     Optional<FrameEntity> findAggregateByFrameId(@Param("frameId") long frameId);
 
+    boolean existsByFrameId(long frameId);
+
+    List<FrameEntity> findByFrameIdIn(Collection<Long> frameIds);
+
+    @Query(value = "SELECT version FROM frame WHERE frame_id = :frameId FOR UPDATE", nativeQuery = true)
+    Optional<Long> lockVersionByFrameId(@Param("frameId") long frameId);
+
     @Query("""
             SELECT DISTINCT frame
             FROM FrameEntity frame

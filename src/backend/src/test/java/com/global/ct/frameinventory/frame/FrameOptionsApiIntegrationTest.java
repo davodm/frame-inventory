@@ -53,6 +53,9 @@ class FrameOptionsApiIntegrationTest extends MariaDbIntegrationTest {
                 {"region":"south","town":"Newport"}
                 """);
         createDraftWithLocation("""
+                {"region":"South ","town":"Newport "}
+                """);
+        createDraftWithLocation("""
                 {"region":"Wales","town":"  "}
                 """);
         createDraftWithLocation("""
@@ -64,16 +67,18 @@ class FrameOptionsApiIntegrationTest extends MariaDbIntegrationTest {
 
         mvc.perform(get("/api/meta/options"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.regions", contains("North", "South", "Wales", "south")))
-                .andExpect(jsonPath("$.towns", hasSize(4)))
+                .andExpect(jsonPath("$.regions", contains("North", "South", "South ", "Wales", "south")))
+                .andExpect(jsonPath("$.towns", hasSize(5)))
                 .andExpect(jsonPath("$.towns[0].region").value("North"))
                 .andExpect(jsonPath("$.towns[0].town").value("Newport"))
                 .andExpect(jsonPath("$.towns[1].region").value("South"))
                 .andExpect(jsonPath("$.towns[1].town").value("Newport"))
-                .andExpect(jsonPath("$.towns[2].region").value("south"))
-                .andExpect(jsonPath("$.towns[2].town").value("Newport"))
-                .andExpect(jsonPath("$.towns[3].region", nullValue()))
-                .andExpect(jsonPath("$.towns[3].town").value("Bath"));
+                .andExpect(jsonPath("$.towns[2].region").value("South "))
+                .andExpect(jsonPath("$.towns[2].town").value("Newport "))
+                .andExpect(jsonPath("$.towns[3].region").value("south"))
+                .andExpect(jsonPath("$.towns[3].town").value("Newport"))
+                .andExpect(jsonPath("$.towns[4].region", nullValue()))
+                .andExpect(jsonPath("$.towns[4].town").value("Bath"));
     }
 
     private void createDraftWithLocation(String location) throws Exception {

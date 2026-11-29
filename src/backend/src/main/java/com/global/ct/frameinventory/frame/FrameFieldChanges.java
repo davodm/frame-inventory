@@ -2,11 +2,12 @@ package com.global.ct.frameinventory.frame;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.TreeSet;
+import java.util.TreeMap;
 
 final class FrameFieldChanges {
 
@@ -14,70 +15,73 @@ final class FrameFieldChanges {
     }
 
     static List<FieldChange> between(Frame before, Frame after) {
+        return between(values(before), values(after));
+    }
+
+    static List<FieldChange> created(Frame frame) {
+        return between(Map.of(), values(frame));
+    }
+
+    private static List<FieldChange> between(Map<String, Object> before, Map<String, Object> after) {
         List<FieldChange> changes = new ArrayList<>();
-        add(changes, "description", before.description(), after.description());
-        add(changes, "statusReason", before.statusReason(), after.statusReason());
-        locationChanges(changes, before.location(), after.location());
-        formatChanges(changes, before.format(), after.format());
-        commercialChanges(changes, before.commercial(), after.commercial());
-        referenceChanges(changes, before.externalReferences(), after.externalReferences());
+        var fields = new LinkedHashSet<>(after.keySet());
+        fields.addAll(before.keySet());
+        for (String field : fields) {
+            add(changes, field, before.get(field), after.get(field));
+        }
         return changes;
     }
 
-    private static void locationChanges(List<FieldChange> changes, FrameLocation before, FrameLocation after) {
-        add(changes, "location.siteNo", before.siteNo(), after.siteNo());
-        add(changes, "location.inventorySiteNo", before.inventorySiteNo(), after.inventorySiteNo());
-        add(changes, "location.siteName", before.siteName(), after.siteName());
-        add(changes, "location.address", before.address(), after.address());
-        add(changes, "location.region", before.region(), after.region());
-        add(changes, "location.countryCode", before.countryCode(), after.countryCode());
-        add(changes, "location.town", before.town(), after.town());
-        add(changes, "location.postcode", before.postcode(), after.postcode());
-        GeoPoint oldPoint = before.coordinates();
-        GeoPoint newPoint = after.coordinates();
-        add(changes, "location.coordinates.latitude", oldPoint == null ? null : oldPoint.latitude(),
-                newPoint == null ? null : newPoint.latitude());
-        add(changes, "location.coordinates.longitude", oldPoint == null ? null : oldPoint.longitude(),
-                newPoint == null ? null : newPoint.longitude());
-        add(changes, "location.environment", before.environment(), after.environment());
-        add(changes, "location.distanceToClosestSchool", before.distanceToClosestSchool(),
-                after.distanceToClosestSchool());
-        add(changes, "location.panelNumber", before.panelNumber(), after.panelNumber());
+    private static Map<String, Object> values(Frame frame) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("description", frame.description());
+        values.put("status", frame.status());
+        values.put("statusReason", frame.statusReason());
+        locationValues(values, frame.location());
+        formatValues(values, frame.format());
+        commercialValues(values, frame.commercial());
+        values.putAll(referenceValues(frame.externalReferences()));
+        return values;
     }
 
-    private static void formatChanges(List<FieldChange> changes, FrameFormat before, FrameFormat after) {
-        add(changes, "format.formatCode", before.formatCode(), after.formatCode());
-        add(changes, "format.displayType", before.displayType(), after.displayType());
-        add(changes, "format.illuminationTypeId", before.illuminationTypeId(), after.illuminationTypeId());
-        add(changes, "format.numberOfSlots", before.numberOfSlots(), after.numberOfSlots());
-        add(changes, "format.sizeCode", before.sizeCode(), after.sizeCode());
-        add(changes, "format.aspectRatioCode", before.aspectRatioCode(), after.aspectRatioCode());
-        add(changes, "format.pixelHeight", before.pixelHeight(), after.pixelHeight());
-        add(changes, "format.pixelWidth", before.pixelWidth(), after.pixelWidth());
-        add(changes, "format.sizeClass", before.sizeClass(), after.sizeClass());
+    private static void locationValues(Map<String, Object> values, FrameLocation location) {
+        values.put("location.siteNo", location.siteNo());
+        values.put("location.inventorySiteNo", location.inventorySiteNo());
+        values.put("location.siteName", location.siteName());
+        values.put("location.address", location.address());
+        values.put("location.region", location.region());
+        values.put("location.countryCode", location.countryCode());
+        values.put("location.town", location.town());
+        values.put("location.postcode", location.postcode());
+        GeoPoint point = location.coordinates();
+        values.put("location.coordinates.latitude", point == null ? null : point.latitude());
+        values.put("location.coordinates.longitude", point == null ? null : point.longitude());
+        values.put("location.environment", location.environment());
+        values.put("location.distanceToClosestSchool", location.distanceToClosestSchool());
+        values.put("location.panelNumber", location.panelNumber());
     }
 
-    private static void commercialChanges(
-            List<FieldChange> changes, FrameCommercial before, FrameCommercial after) {
-        add(changes, "commercial.impactWeight", before.impactWeight(), after.impactWeight());
-        add(changes, "commercial.productionRateCard", before.productionRateCard(), after.productionRateCard());
-        add(changes, "commercial.pricingGrade", before.pricingGrade(), after.pricingGrade());
-        add(changes, "commercial.premium", before.premium(), after.premium());
+    private static void formatValues(Map<String, Object> values, FrameFormat format) {
+        values.put("format.formatCode", format.formatCode());
+        values.put("format.displayType", format.displayType());
+        values.put("format.illuminationTypeId", format.illuminationTypeId());
+        values.put("format.numberOfSlots", format.numberOfSlots());
+        values.put("format.sizeCode", format.sizeCode());
+        values.put("format.aspectRatioCode", format.aspectRatioCode());
+        values.put("format.pixelHeight", format.pixelHeight());
+        values.put("format.pixelWidth", format.pixelWidth());
+        values.put("format.sizeClass", format.sizeClass());
     }
 
-    private static void referenceChanges(
-            List<FieldChange> changes, List<FrameExternalReference> before, List<FrameExternalReference> after) {
-        Map<String, String> oldValues = referenceValues(before);
-        Map<String, String> newValues = referenceValues(after);
-        var fields = new TreeSet<>(oldValues.keySet());
-        fields.addAll(newValues.keySet());
-        for (String field : fields) {
-            add(changes, field, oldValues.get(field), newValues.get(field));
-        }
+    private static void commercialValues(Map<String, Object> values, FrameCommercial commercial) {
+        values.put("commercial.impactWeight", commercial.impactWeight());
+        values.put("commercial.productionRateCard", commercial.productionRateCard());
+        values.put("commercial.pricingGrade", commercial.pricingGrade());
+        values.put("commercial.premium", commercial.premium());
     }
 
     private static Map<String, String> referenceValues(List<FrameExternalReference> references) {
-        Map<String, String> values = new HashMap<>();
+        Map<String, String> values = new TreeMap<>();
         for (FrameExternalReference reference : references) {
             values.put("externalReferences." + reference.system() + "." + reference.type(), reference.value());
         }

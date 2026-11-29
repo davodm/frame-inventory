@@ -1,6 +1,7 @@
 package com.global.ct.frameinventory.frame;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.global.ct.frameinventory.MariaDbIntegrationTest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -20,6 +22,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -32,6 +35,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
@@ -53,6 +57,12 @@ class FrameEditApiIntegrationTest extends MariaDbIntegrationTest {
 
     @Autowired
     private FrameStore store;
+
+    @Autowired
+    private DataSource dataSource;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Test
     void replacesEditableStateAndRecordsOnlyChangedFields() throws Exception {
@@ -208,8 +218,29 @@ class FrameEditApiIntegrationTest extends MariaDbIntegrationTest {
                 () -> replace(path, tag, replacement).andReturn(),
                 () -> replace(linkedPath, linkedTag, replacement).andReturn());
         assertThat(edits).extracting(result -> result.getResponse().getStatus()).containsExactly(200, 200);
-        assertLinkedFrame(path, linkedFrameId);
-        assertLinkedFrame(linkedPath, frameId);
+        assertLinkedFrame(path, linkedFrameId, 1);
+        assertLinkedFrame(linkedPath, frameId, 2);
+    }
+
+    @Test
+    void aPeerLinkChangeInvalidatesTheOldTag() throws Exception {
+        long frameId = 1_301_000_003L;
+        long peerId = 1_301_000_004L;
+        seedImportedFrame(frameId, FrameStatus.DRAFT, null, Set.of());
+        String path = "/api/frames/" + frameId;
+        String original = etag(mvc.perform(get(path)).andExpect(status().isOk()).andReturn());
+
+        seedImportedFrame(peerId, FrameStatus.DRAFT, null, Set.of(frameId));
+
+        mvc.perform(get(path).header(HttpHeaders.IF_NONE_MATCH, original))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ETAG, "\"frame-" + frameId + "-v1\""))
+                .andExpect(jsonPath("$.linkedFrameIds[0]").value(is(peerId), Long.class))
+                .andExpect(jsonPath("$.version").value(1));
+        replace(path, original, EMPTY_REPLACEMENT)
+                .andExpect(status().isPreconditionFailed());
+        assertThat(store.findHistory(frameId)).extracting(FrameChange::type)
+                .containsExactly(FrameChangeType.UPDATED, FrameChangeType.CREATED);
     }
 
     @ParameterizedTest
@@ -380,13 +411,68 @@ class FrameEditApiIntegrationTest extends MariaDbIntegrationTest {
                 change -> assertThat(change.type()).isEqualTo(FrameChangeType.CREATED));
     }
 
-    private void assertLinkedFrame(String path, long linkedFrameId) throws Exception {
+    @Test
+    void concurrentReferenceAdditionsWithTheSameTagYieldOneConflict() throws Exception {
+        MvcResult created = createDraft(EMPTY_REPLACEMENT);
+        String path = location(created);
+        String tag = etag(created);
+        long frameId = frameId(created);
+        try (var blocker = dataSource.getConnection();
+                var executor = Executors.newFixedThreadPool(2)) {
+            blocker.setAutoCommit(false);
+            try (var lock = blocker.prepareStatement(
+                    "SELECT version FROM frame WHERE frame_id = ? FOR UPDATE")) {
+                lock.setLong(1, frameId);
+                try (var row = lock.executeQuery()) {
+                    assertThat(row.next()).isTrue();
+                }
+            }
+            var first = executor.submit(() -> replace(path, tag, addingReference("first")).andReturn());
+            var second = executor.submit(() -> replace(path, tag, addingReference("second")).andReturn());
+            try {
+                await().atMost(Duration.ofSeconds(8)).untilAsserted(() -> {
+                    Integer waitingWrites = jdbc.queryForObject("""
+                            SELECT COUNT(*) FROM information_schema.PROCESSLIST
+                            WHERE DB = DATABASE() AND ID <> CONNECTION_ID()
+                              AND (LOWER(INFO) LIKE 'insert into frame_external_reference%'
+                                OR LOWER(INFO) LIKE 'select version from frame%for update%')
+                            """, Integer.class);
+                    assertThat(waitingWrites).isEqualTo(2);
+                });
+            } finally {
+                blocker.rollback();
+            }
+
+            List<MvcResult> edits = List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+            assertThat(edits).extracting(result -> result.getResponse().getStatus()).containsExactlyInAnyOrder(200, 412);
+            MvcResult success = edits.stream().filter(result -> result.getResponse().getStatus() == 200)
+                    .findFirst().orElseThrow();
+            String winningValue = objectMapper.readTree(success.getResponse().getContentAsString())
+                    .path("externalReferences").get(0).path("value").asText();
+            mvc.perform(get(path))
+                    .andExpect(jsonPath("$.version").value(1))
+                    .andExpect(jsonPath("$.externalReferences[0].value").value(winningValue));
+            assertThat(store.findHistory(frameId)).satisfiesExactly(
+                    change -> assertThat(change.fieldChanges()).containsExactly(
+                            new FieldChange("externalReferences.BROADSIGN.FRAME", null, winningValue)),
+                    change -> assertThat(change.type()).isEqualTo(FrameChangeType.CREATED));
+        }
+    }
+
+    private static String addingReference(String value) {
+        return """
+                {"status":"DRAFT","location":{},"format":{},"commercial":{},
+                 "externalReferences":[{"system":"BROADSIGN","type":"FRAME","value":"%s"}]}
+                """.formatted(value);
+    }
+
+    private void assertLinkedFrame(String path, long linkedFrameId, int version) throws Exception {
         mvc.perform(get(path))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("LIVE"))
                 .andExpect(jsonPath("$.linkedFrameIds[0]").value(is(linkedFrameId), Long.class))
                 .andExpect(jsonPath("$.createdAt").value("2025-01-01T12:00:00Z"))
-                .andExpect(jsonPath("$.version").value(1));
+                .andExpect(jsonPath("$.version").value(version));
     }
 
     private static List<MvcResult> runTogether(Callable<MvcResult> first, Callable<MvcResult> second)

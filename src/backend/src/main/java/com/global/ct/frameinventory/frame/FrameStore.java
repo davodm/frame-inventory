@@ -16,5 +16,11 @@ public interface FrameStore {
 
     List<FrameChange> findHistory(long frameId);
 
-    FrameOptions findOptions();
+    OptionValues findOptionValues();
+
+    record OptionValues(List<ObservedLocation> locations, List<FrameOptions.Format> formats) {
+    }
+
+    record ObservedLocation(String region, String town) {
+    }
 }

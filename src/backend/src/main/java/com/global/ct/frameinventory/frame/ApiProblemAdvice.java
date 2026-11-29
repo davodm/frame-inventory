@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -103,6 +104,18 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
                 "Fetch the current frame and reconcile the changes before trying again.");
     }
 
+    @ExceptionHandler(Exception.class)
+    ProblemDetail unexpectedFailure(Exception exception) {
+        String traceId = UUID.randomUUID().toString();
+        StackTraceElement[] stack = exception.getStackTrace();
+        logger.error("Unexpected API failure " + traceId + " " + exception.getClass().getName()
+                + (stack.length > 0 ? " at " + stack[0] : ""));
+        ProblemDetail response = problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
+                "Internal server error", "An unexpected error prevented the request from completing.");
+        response.setProperty("traceId", traceId);
+        return response;
+    }
+
     @Override
     protected ResponseEntity<Object> createResponseEntity(
             Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
@@ -122,9 +135,9 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
 
     private static String fieldCode(FieldError error) {
         return switch (error.getCode()) {
-            case "NotBlank", "NotNull" -> "REQUIRED";
+            case "NonBlankValue", "NotBlank", "NotNull" -> "REQUIRED";
             case "Size" -> "INVALID_LENGTH";
-            case "Digits" -> "INVALID_PRECISION";
+            case "DecimalPrecision", "Digits" -> "INVALID_PRECISION";
             case "DecimalMax", "DecimalMin", "Max", "Min", "PositiveOrZero" -> "OUT_OF_RANGE";
             case null, default -> "INVALID_VALUE";
         };

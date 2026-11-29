@@ -1,8 +1,10 @@
 package com.global.ct.frameinventory.frame.persistence;
 
+import com.global.ct.frameinventory.frame.FieldChange;
 import com.global.ct.frameinventory.frame.Frame;
 import com.global.ct.frameinventory.frame.FrameAlreadyExistsException;
 import com.global.ct.frameinventory.frame.FrameChange;
+import com.global.ct.frameinventory.frame.FrameChangeDraft;
 import com.global.ct.frameinventory.frame.FrameChangeType;
 import com.global.ct.frameinventory.frame.FrameNotFoundException;
 import com.global.ct.frameinventory.frame.FrameOptions;
@@ -10,19 +12,24 @@ import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameVersionConflictException;
 import com.global.ct.frameinventory.frame.FrameWrite;
 import com.global.ct.frameinventory.frame.UnknownFormatException;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 @Repository
 class JpaFrameStore implements FrameStore {
@@ -49,38 +56,75 @@ class JpaFrameStore implements FrameStore {
     }
 
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Frame save(FrameWrite write) {
         Frame frame = write.frame();
-        FrameEntity entity = resolveEntity(write);
-        FormatDefinitionEntity definition = resolveFormat(frame);
+        boolean creating = write.change().type() == FrameChangeType.CREATED;
+        Set<Long> existingLinks = creating ? Set.of() : linkedFrameIds(frame.frameId());
+        LinkDelta links = LinkDelta.between(existingLinks, frame.linkedFrameIds());
+        Set<Long> affectedPeers = links.affectedPeers();
+        lockFrames(frame, creating, affectedPeers);
+        if (!creating && !existingLinks.equals(linkedFrameIds(frame.frameId()))) {
+            throw new FrameVersionConflictException(frame.frameId());
+        }
 
+        FrameEntity entity = resolveEntity(frame.frameId(), creating);
+        FormatDefinitionEntity definition = resolveFormat(frame);
+        Map<Long, FrameEntity> peers = affectedPeers.isEmpty()
+                ? Map.of()
+                : frameRepository.findByFrameIdIn(affectedPeers).stream()
+                        .collect(Collectors.toMap(FrameEntity::getFrameId, Function.identity()));
+
+        Instant previousUpdate = entity.getUpdatedAt();
         mapper.apply(frame, entity, definition);
+        if (!creating) {
+            Instant requestedUpdate = frame.updatedAt();
+            if (!peers.isEmpty() && write.change().changedAt().isAfter(requestedUpdate)) {
+                requestedUpdate = write.change().changedAt();
+            }
+            entity.setUpdatedAt(advanceUpdatedAt(previousUpdate, requestedUpdate));
+        }
+        for (FrameEntity peer : peers.values()) {
+            peer.setUpdatedAt(advanceUpdatedAt(peer.getUpdatedAt(), write.change().changedAt()));
+        }
         try {
             frameRepository.saveAndFlush(entity);
         } catch (OptimisticLockingFailureException exception) {
             throw new FrameVersionConflictException(
                     frame.frameId(), frame.version(), entity.getVersion());
         }
-        Set<Long> existingLinks = write.change().type() == FrameChangeType.CREATED
-                ? Set.of()
-                : loadLinks(List.of(entity)).getOrDefault(entity.getId(), Set.of());
-        if (!existingLinks.equals(frame.linkedFrameIds())) {
-            replaceLinks(entity, frame.linkedFrameIds());
-        }
+        applyLinkDelta(entity, peers, links);
 
-        FrameChangeEntity change = new FrameChangeEntity(
-                entity,
-                entity.getVersion(),
-                write.change().type(),
-                write.change().source(),
-                write.change().actor(),
-                write.change().changedAt(),
-                write.change().importJobId(),
-                mapper.toJson(write.change().fieldChanges()));
-        changeRepository.saveAndFlush(change);
+        List<FieldChange> changes = new ArrayList<>(write.change().fieldChanges());
+        List<FrameChangeEntity> history = new ArrayList<>();
+        for (long peerId : affectedPeers) {
+            boolean added = links.added().contains(peerId);
+            changes.add(linkChange(peerId, added));
+            history.add(changeEvent(peers.get(peerId), FrameChangeType.UPDATED, write.change(),
+                    List.of(linkChange(frame.frameId(), added))));
+        }
+        history.addFirst(changeEvent(entity, write.change().type(), write.change(), changes));
+        changeRepository.saveAllAndFlush(history);
 
         return mapper.toDomain(entity, frame.linkedFrameIds());
+    }
+
+    private FrameChangeEntity changeEvent(
+            FrameEntity entity, FrameChangeType type, FrameChangeDraft draft, List<FieldChange> changes) {
+        return new FrameChangeEntity(
+                entity,
+                entity.getVersion(),
+                type,
+                draft.source(),
+                draft.actor(),
+                draft.changedAt(),
+                draft.importJobId(),
+                mapper.toJson(changes));
+    }
+
+    private static Instant advanceUpdatedAt(Instant previous, Instant requested) {
+        Instant candidate = requested.truncatedTo(ChronoUnit.MICROS);
+        return candidate.isAfter(previous) ? candidate : previous.plus(1, ChronoUnit.MICROS);
     }
 
     @Override
@@ -133,36 +177,35 @@ class JpaFrameStore implements FrameStore {
 
     @Override
     @Transactional(readOnly = true)
-    public FrameOptions findOptions() {
-        var locations = frameRepository.findDistinctLocationValues();
-        List<String> regions = locations.stream()
-                .map(FrameJpaRepository.LocationValues::getRegion)
-                .filter(StringUtils::hasText)
-                .distinct()
-                .sorted()
-                .toList();
-        List<FrameOptions.Town> towns = locations.stream()
-                .filter(location -> StringUtils.hasText(location.getTown()))
-                .map(location -> new FrameOptions.Town(
-                        StringUtils.hasText(location.getRegion()) ? location.getRegion() : null,
-                        location.getTown()))
-                .distinct()
-                .sorted(Comparator.comparing(FrameOptions.Town::region,
-                                Comparator.nullsLast(Comparator.naturalOrder()))
-                        .thenComparing(FrameOptions.Town::town))
+    public OptionValues findOptionValues() {
+        List<ObservedLocation> locations = frameRepository.findDistinctLocationValues().stream()
+                .map(location -> new ObservedLocation(location.getRegion(), location.getTown()))
                 .toList();
         List<FrameOptions.Format> formats = formatDefinitionRepository.findAllByOrderByFormatCodeAsc().stream()
                 .map(format -> new FrameOptions.Format(format.getFormatCode(), format.getSizeGroupCode()))
                 .toList();
-        return new FrameOptions(regions, towns, formats);
+        return new OptionValues(locations, formats);
     }
 
-    private FrameEntity resolveEntity(FrameWrite write) {
-        long frameId = write.frame().frameId();
-        Optional<FrameEntity> existing = frameRepository.findAggregateByFrameId(frameId);
+    private void lockFrames(Frame frame, boolean creating, Set<Long> affectedPeers) {
+        var affectedIds = new TreeSet<>(affectedPeers);
+        if (!creating) {
+            affectedIds.add(frame.frameId());
+        }
 
-        if (write.change().type() == FrameChangeType.CREATED) {
-            if (existing.isPresent()) {
+        // Lock scalar rows in a consistent order before Hibernate can flush any child inserts.
+        for (long id : affectedIds) {
+            long version = frameRepository.lockVersionByFrameId(id)
+                    .orElseThrow(() -> new FrameNotFoundException(id));
+            if (id == frame.frameId() && version != frame.version()) {
+                throw new FrameVersionConflictException(id, frame.version(), version);
+            }
+        }
+    }
+
+    private FrameEntity resolveEntity(long frameId, boolean creating) {
+        if (creating) {
+            if (frameRepository.existsByFrameId(frameId)) {
                 throw new FrameAlreadyExistsException(frameId);
             }
             FrameEntity created = new FrameEntity();
@@ -170,12 +213,8 @@ class JpaFrameStore implements FrameStore {
             return created;
         }
 
-        FrameEntity entity = existing.orElseThrow(() -> new FrameNotFoundException(frameId));
-        if (write.frame().version() != entity.getVersion()) {
-            throw new FrameVersionConflictException(
-                    frameId, write.frame().version(), entity.getVersion());
-        }
-        return entity;
+        return frameRepository.findAggregateByFrameId(frameId)
+                .orElseThrow(() -> new FrameNotFoundException(frameId));
     }
 
     private FormatDefinitionEntity resolveFormat(Frame frame) {
@@ -189,26 +228,42 @@ class JpaFrameStore implements FrameStore {
                 .orElseThrow(() -> new UnknownFormatException(formatCode));
     }
 
-    private void replaceLinks(FrameEntity frame, Set<Long> linkedFrameIds) {
-        linkRepository.deleteTouching(frame.getId());
-        if (linkedFrameIds.isEmpty()) {
-            return;
+    private Set<Long> linkedFrameIds(long frameId) {
+        return Set.copyOf(linkRepository.findPeerBusinessIds(frameId));
+    }
+
+    private void applyLinkDelta(FrameEntity frame, Map<Long, FrameEntity> peers, LinkDelta links) {
+        if (!links.removed().isEmpty()) {
+            linkRepository.deleteAllByIdInBatch(links.removed().stream()
+                    .map(id -> new FrameLinkId(frame.getId(), peers.get(id).getId()))
+                    .toList());
+        }
+        if (!links.added().isEmpty()) {
+            linkRepository.saveAll(links.added().stream()
+                    .map(id -> new FrameLinkEntity(frame.getId(), peers.get(id).getId()))
+                    .toList());
+        }
+    }
+
+    private static FieldChange linkChange(long peerId, boolean added) {
+        String value = Long.toString(peerId);
+        return new FieldChange("linkedFrameIds." + value, added ? null : value, added ? value : null);
+    }
+
+    private record LinkDelta(Set<Long> added, Set<Long> removed) {
+        static LinkDelta between(Set<Long> before, Set<Long> after) {
+            Set<Long> added = new HashSet<>(after);
+            added.removeAll(before);
+            Set<Long> removed = new HashSet<>(before);
+            removed.removeAll(after);
+            return new LinkDelta(added, removed);
         }
 
-        List<FrameEntity> linkedFrames =
-                frameRepository.findAggregatesByFrameIds(linkedFrameIds);
-        Map<Long, FrameEntity> byBusinessId = new HashMap<>();
-        linkedFrames.forEach(linked -> byBusinessId.put(linked.getFrameId(), linked));
-        for (long linkedFrameId : linkedFrameIds) {
-            if (!byBusinessId.containsKey(linkedFrameId)) {
-                throw new FrameNotFoundException(linkedFrameId);
-            }
+        Set<Long> affectedPeers() {
+            Set<Long> all = new TreeSet<>(added);
+            all.addAll(removed);
+            return all;
         }
-
-        List<FrameLinkEntity> links = linkedFrames.stream()
-                .map(linked -> new FrameLinkEntity(frame.getId(), linked.getId()))
-                .toList();
-        linkRepository.saveAllAndFlush(links);
     }
 
     private Map<Long, Set<Long>> loadLinks(List<FrameEntity> frames) {

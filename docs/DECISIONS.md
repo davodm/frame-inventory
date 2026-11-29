@@ -155,9 +155,25 @@ Error status conventions:
 - `412 Precondition Failed` for a stale frame `ETag`.
 - `422 Unprocessable Content` for a syntactically valid request that violates field, cross-field, format-definition, external-reference, or relationship rules.
 - `428 Precondition Required` when an edit omits `If-Match`.
+- `500 Internal Server Error` with code `INTERNAL_ERROR` and a correlation `traceId` for unexpected application failures.
 - `503 Service Unavailable` when required search infrastructure is unavailable.
 
 Search accepts bounded free text, repeatable enum and exact-value filters, school-distance bounds, a whitelisted sort, an opaque cursor, and a result limit from 1 through 100. Free text covers frame ID, description, site name, address, town, postcode, and external-reference values. Results use relevance then frame ID when a query is present, otherwise updated time descending then frame ID. Search responses contain item summaries, total count, limit, nullable next cursor, and facet counts needed by the inventory filters. Direct frame reads remain the read-after-write path while the OpenSearch projection catches up.
 
+### 2026-11-29 — Frame write locking and link history
+
+**Status:** Accepted
+
+Check the caller's version under a MariaDB row lock before reconciling External References or writing any part of the aggregate. Hibernate can insert a new reference before updating the versioned frame row. The early lock lets a competing editor see the committed version and receive `412 Precondition Failed`.
+
+Adding or removing a symmetric frame link changes both frames. Lock affected existing rows in ascending business ID order and apply the link delta in the same transaction as their versions and Frame Changes. Each affected existing frame advances once per write, even when several links change. A new frame starts at version 0 and records its initial links in its creation event. An existing peer receives an update event with the same source, actor, change time and Import Job association. Both frames' tags follow their versions, and the HTTP edit request continues to preserve links.
+
 ## AI review log
 
+### 2026-11-29 — Frame API review follow-up
+
+Reviewed `93636d2...d74ff00`. In MariaDB, two edits with the same tag and a new External Reference of the same kind produced `200` and `500`. Hibernate attempted the child inserts before the versioned frame update, and MariaDB deadlocked one transaction. Ordered frame-row locks now make this regression return `200` and `412` with one committed edit and one update event. The review also led to the decision to version and audit both endpoints of a changed link.
+
+New creation events record initial business values. Editable-state equality determines no-ops independently of the audit field list. Strict JSON parsing is scoped to frame writes, field validation runs before numeric narrowing, and unexpected failures return a traceable problem response. The options service owns suggestion filtering and retains the spelling and spacing of stored values.
+
+Verification included forced database contention, link additions and removals, stale peer tags, rollback on history failure, field validation, and a debug-log check for raw exception messages. The backend suite passed all 91 tests against the existing MariaDB test setup.

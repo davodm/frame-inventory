@@ -8,15 +8,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class FrameOptionsController {
 
-    private final FrameStore store;
+    private final FrameOptionsService optionsService;
 
-    FrameOptionsController(FrameStore store) {
-        this.store = store;
+    FrameOptionsController(FrameOptionsService optionsService) {
+        this.optionsService = optionsService;
     }
 
     @GetMapping(path = "/api/meta/options", produces = MediaType.APPLICATION_JSON_VALUE)
     OptionsResponse getOptions() {
-        FrameOptions options = store.findOptions();
+        FrameOptions options = optionsService.getOptions();
         return new OptionsResponse(List.of(FrameStatus.values()), List.of(DisplayType.values()),
                 List.of(FrameEnvironment.values()), List.of(SizeClass.values()), List.of(PricingGrade.values()),
                 options.regions(),

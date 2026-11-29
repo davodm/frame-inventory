@@ -1,5 +1,6 @@
 package com.global.ct.frameinventory.frame;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -29,7 +30,7 @@ class FrameService {
                 command.statusReason(), now, now, 0, command.location(), command.format(),
                 command.commercial(), references, Set.of());
         FrameChangeDraft change = new FrameChangeDraft(FrameChangeType.CREATED, FrameChangeSource.UI,
-                actor, now, null, List.of(new FieldChange("frame", null, "created")));
+                actor, now, null, FrameFieldChanges.created(draft));
         return store.save(new FrameWrite(draft, change));
     }
 
@@ -48,12 +49,11 @@ class FrameService {
         Frame replacement = new Frame(frameId, command.description(), current.status(),
                 command.statusReason(), current.createdAt(), updatedAt, current.version(),
                 command.location(), command.format(), command.commercial(), references, current.linkedFrameIds());
-        List<FieldChange> fieldChanges = FrameFieldChanges.between(current, replacement);
-        if (fieldChanges.isEmpty()) {
+        if (EditableState.from(current).equals(EditableState.from(replacement))) {
             return current;
         }
         FrameChangeDraft change = new FrameChangeDraft(FrameChangeType.UPDATED, FrameChangeSource.UI,
-                actor, updatedAt, null, fieldChanges);
+                actor, updatedAt, null, FrameFieldChanges.between(current, replacement));
         return store.save(new FrameWrite(replacement, change));
     }
 
@@ -85,9 +85,7 @@ class FrameService {
         for (int index = 0; index < inputs.size(); index++) {
             ExternalReferenceInput input = inputs.get(index);
             String field = "externalReferences[" + index + "].type";
-            try {
-                references.add(new FrameExternalReference(input.system(), input.type(), input.value()));
-            } catch (IllegalArgumentException exception) {
+            if (!FrameExternalReference.isValidKind(input.system(), input.type())) {
                 throw new FrameValidationException(field, "INVALID_REFERENCE_KIND",
                         "must be valid for the external system");
             }
@@ -95,6 +93,7 @@ class FrameService {
                 throw new FrameValidationException(field, "DUPLICATE_REFERENCE_KIND",
                         "must be unique within its external system");
             }
+            references.add(new FrameExternalReference(input.system(), input.type(), input.value()));
         }
         return references;
     }
@@ -113,5 +112,31 @@ class FrameService {
     }
 
     private record ReferenceKind(ExternalSystem system, ExternalReferenceType type) {
+    }
+
+    private record EditableState(
+            String description,
+            String statusReason,
+            FrameLocation location,
+            FrameFormat format,
+            FrameCommercial commercial,
+            Set<FrameExternalReference> references) {
+
+        private static EditableState from(Frame frame) {
+            FrameFormat format = frame.format();
+            FrameCommercial commercial = frame.commercial();
+            return new EditableState(
+                    frame.description(), frame.statusReason(), frame.location(),
+                    new FrameFormat(format.formatCode(), null, format.displayType(), format.illuminationTypeId(),
+                            format.numberOfSlots(), format.sizeCode(), format.aspectRatioCode(), format.pixelHeight(),
+                            format.pixelWidth(), format.sizeClass()),
+                    new FrameCommercial(numericValue(commercial.impactWeight()),
+                            numericValue(commercial.productionRateCard()), commercial.pricingGrade(), commercial.premium()),
+                    Set.copyOf(frame.externalReferences()));
+        }
+
+        private static BigDecimal numericValue(BigDecimal value) {
+            return value == null ? null : value.stripTrailingZeros();
+        }
     }
 }

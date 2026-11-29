@@ -3,15 +3,14 @@ package com.global.ct.frameinventory.frame;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.List;
 
 final class FrameRequestFields {
@@ -44,7 +43,7 @@ final class FrameRequestFields {
 
     record Location(
             @Size(max = 32) String siteNo,
-            Long inventorySiteNo,
+            @Min(Long.MIN_VALUE) @Max(Long.MAX_VALUE) BigInteger inventorySiteNo,
             @Size(max = 128) String siteName,
             @Size(max = 255) String address,
             @Size(max = 64) String region,
@@ -55,13 +54,14 @@ final class FrameRequestFields {
             @Size(max = 16) String postcode,
             @Valid Coordinates coordinates,
             FrameEnvironment environment,
-            @PositiveOrZero Integer distanceToClosestSchool,
+            @PositiveOrZero @Max(Integer.MAX_VALUE) BigInteger distanceToClosestSchool,
             @Size(max = 4) String panelNumber) {
 
         FrameLocation toDomain() {
-            return new FrameLocation(siteNo, inventorySiteNo, siteName, address, region,
+            return new FrameLocation(siteNo, inventorySiteNo == null ? null : inventorySiteNo.longValueExact(),
+                    siteName, address, region,
                     countryCode, town, postcode, coordinates == null ? null : coordinates.toDomain(),
-                    environment, distanceToClosestSchool, panelNumber);
+                    environment, intValue(distanceToClosestSchool), panelNumber);
         }
     }
 
@@ -77,23 +77,25 @@ final class FrameRequestFields {
     record Format(
             @Size(max = 32) String formatCode,
             DisplayType displayType,
-            @Min(1) @Max(3) Byte illuminationTypeId,
-            @PositiveOrZero Short numberOfSlots,
+            @Min(1) @Max(3) BigInteger illuminationTypeId,
+            @PositiveOrZero @Max(Short.MAX_VALUE) BigInteger numberOfSlots,
             @Size(max = 16) String sizeCode,
             @Size(max = 64) String aspectRatioCode,
-            @PositiveOrZero Integer pixelHeight,
-            @PositiveOrZero Integer pixelWidth,
+            @PositiveOrZero @Max(Integer.MAX_VALUE) BigInteger pixelHeight,
+            @PositiveOrZero @Max(Integer.MAX_VALUE) BigInteger pixelWidth,
             SizeClass sizeClass) {
 
         FrameFormat toDomain() {
-            return new FrameFormat(formatCode, null, displayType, illuminationTypeId,
-                    numberOfSlots, sizeCode, aspectRatioCode, pixelHeight, pixelWidth, sizeClass);
+            return new FrameFormat(formatCode, null, displayType,
+                    illuminationTypeId == null ? null : illuminationTypeId.byteValueExact(),
+                    numberOfSlots == null ? null : numberOfSlots.shortValueExact(),
+                    sizeCode, aspectRatioCode, intValue(pixelHeight), intValue(pixelWidth), sizeClass);
         }
     }
 
     record Commercial(
-            @Digits(integer = 8, fraction = 4) BigDecimal impactWeight,
-            @Digits(integer = 10, fraction = 2) BigDecimal productionRateCard,
+            @DecimalPrecision(integer = 8, fraction = 4) BigDecimal impactWeight,
+            @DecimalPrecision(integer = 10, fraction = 2) BigDecimal productionRateCard,
             PricingGrade pricingGrade,
             Boolean premium) {
 
@@ -108,6 +110,10 @@ final class FrameRequestFields {
     record ExternalReference(
             @NotNull ExternalSystem system,
             @NotNull ExternalReferenceType type,
-            @NotBlank @Size(max = 128) String value) {
+            @NonBlankValue @Size(max = 128) String value) {
+    }
+
+    private static Integer intValue(BigInteger value) {
+        return value == null ? null : value.intValueExact();
     }
 }
