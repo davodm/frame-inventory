@@ -184,6 +184,8 @@ The CSV is authoritative for every mapped business field, including `status` and
 
 For a valid new row, preserve its ID and use its source dates as the initial timestamps. For a valid changed row, preserve `created_at` and set `updated_at` to the commit time. A valid row whose mapped business state is already equal is unchanged: do not write it or alter its version, timestamps, or history. An invalid row makes no change. Import processing is partially successful: independent valid import units commit even when other rows are invalid. An unexpected job failure does not roll back units already committed.
 
+Compare the same normalised editable state for UI replacements and imports. Compare decimals by numeric value and references by membership. Include status and links in the comparison and exclude server metadata and derived size group. Use the audit field list to describe changes after that comparison.
+
 Treat `linked_frame_ids` as a comma-separated desired link set. Remove the row's own ID, because the legacy extract includes self-references. Every remaining peer must already exist or be a valid unique row in the same upload. When both endpoints occur in the upload, their non-self link declarations must agree; conflicting endpoints are invalid. Because `frame_link` has foreign keys to both endpoints and a new frame's creation event includes its initial links, do not transact linked new rows independently. Build the link graph after validation and commit each connected component through `FrameStore` as one import unit; an unlinked row is a one-frame unit. Lock existing members in ascending frame ID order. Each changed frame receives at most one version advance and one Frame Change for that unit.
 
 Every created or updated frame and all affected link peers are saved through `FrameStore` in the same transaction as their immutable Frame Changes. Import changes use source `CSV_IMPORT`, the actor captured at submission, the Import Job ID, and the application's write timestamp as `changed_at`. Created frames record their initial values and updated frames record field-level before and after values. Unchanged and invalid rows have no history. Routing all mutations through this boundary preserves the seam needed by the later search-synchronization design, but does not select or implement that mechanism.
@@ -222,3 +224,7 @@ Verification included forced database contention, link additions and removals, s
 ### 2026-11-29 — History ordering under contention
 
 Reviewed `079189b`. An import waiting for a row lock could record a later frame version with an earlier history timestamp. The store now samples the history timestamp after acquiring the frame locks. The contention test measures the time while the import is blocked and verifies the imported change follows the preceding edit.
+
+### 2026-11-29 — Import no-op detection
+
+Reviewed `079189b`. An empty audit diff controlled whether an import wrote an update, so omitting a field from the audit list could silently suppress writes. The UI and import paths now share the same normalised editable-state comparison. The detector runs after the write decision to describe the changed fields.

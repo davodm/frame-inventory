@@ -8,6 +8,7 @@ import com.global.ct.frameinventory.frame.FrameChange;
 import com.global.ct.frameinventory.frame.FrameChangeDraft;
 import com.global.ct.frameinventory.frame.FrameChangeSource;
 import com.global.ct.frameinventory.frame.FrameChangeType;
+import com.global.ct.frameinventory.frame.FrameEditableState;
 import com.global.ct.frameinventory.frame.FrameImportCandidate;
 import com.global.ct.frameinventory.frame.FrameImportConflictException;
 import com.global.ct.frameinventory.frame.FrameImportGroup;
@@ -198,18 +199,19 @@ class JpaFrameStore implements FrameStore {
             Frame current = currentFrames.get(candidate.frameId());
             Frame desired = desiredFrame(candidate, current, changedAt,
                     finalLinks.getOrDefault(candidate.frameId(), Set.of()));
+            if (current != null && FrameEditableState.same(current, desired)) {
+                outcomes.put(candidate.frameId(), FrameImportOutcome.UNCHANGED);
+                continue;
+            }
+
             desiredFrames.put(candidate.frameId(), desired);
             FrameSnapshot before = current == null ? FrameSnapshot.empty() : FrameSnapshot.from(current);
-            List<FieldChange> changes = ChangeDetector.detect(before, FrameSnapshot.from(desired));
+            changesByFrameId.put(candidate.frameId(), ChangeDetector.detect(before, FrameSnapshot.from(desired)));
             if (current == null) {
                 outcomes.put(candidate.frameId(), FrameImportOutcome.CREATED);
                 newlyCreatedIds.add(candidate.frameId());
-                changesByFrameId.put(candidate.frameId(), changes);
-            } else if (changes.isEmpty()) {
-                outcomes.put(candidate.frameId(), FrameImportOutcome.UNCHANGED);
             } else {
                 outcomes.put(candidate.frameId(), FrameImportOutcome.UPDATED);
-                changesByFrameId.put(candidate.frameId(), changes);
             }
         }
 
@@ -218,10 +220,9 @@ class JpaFrameStore implements FrameStore {
                 continue;
             }
             Set<Long> desiredLinks = finalLinks.getOrDefault(current.frameId(), current.linkedFrameIds());
-            List<FieldChange> linkChanges = ChangeDetector.detectLinks(current.linkedFrameIds(), desiredLinks);
-            if (!linkChanges.isEmpty()) {
+            if (!current.linkedFrameIds().equals(desiredLinks)) {
                 desiredFrames.put(current.frameId(), copyWithLinksAndTime(current, desiredLinks, changedAt));
-                changesByFrameId.put(current.frameId(), linkChanges);
+                changesByFrameId.put(current.frameId(), ChangeDetector.detectLinks(current.linkedFrameIds(), desiredLinks));
             }
         }
 

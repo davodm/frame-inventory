@@ -1,6 +1,5 @@
 package com.global.ct.frameinventory.frame;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -56,7 +55,7 @@ class FrameService {
                 command.statusReason(), current.createdAt(), current.updatedAt(), current.version(),
                 command.domainLocation(), command.domainFormat(), command.domainCommercial(),
                 references, current.linkedFrameIds());
-        if (EditableState.from(current).equals(EditableState.from(replacement))) {
+        if (FrameEditableState.same(current, replacement)) {
             return current;
         }
         FrameChangeDraft change = new FrameChangeDraft(FrameChangeType.UPDATED, FrameChangeSource.UI,
@@ -86,29 +85,4 @@ class FrameService {
                 .toList();
     }
 
-    private record EditableState(
-            String description,
-            String statusReason,
-            FrameLocation location,
-            FrameFormat format,
-            FrameCommercial commercial,
-            Set<FrameExternalReference> references) {
-
-        private static EditableState from(Frame frame) {
-            FrameFormat format = frame.format();
-            FrameCommercial commercial = frame.commercial();
-            return new EditableState(
-                    frame.description(), frame.statusReason(), frame.location(),
-                    new FrameFormat(format.formatCode(), null, format.displayType(), format.illuminationTypeId(),
-                            format.numberOfSlots(), format.sizeCode(), format.aspectRatioCode(), format.pixelHeight(),
-                            format.pixelWidth(), format.sizeClass()),
-                    new FrameCommercial(numericValue(commercial.impactWeight()),
-                            numericValue(commercial.productionRateCard()), commercial.pricingGrade(), commercial.premium()),
-                    Set.copyOf(frame.externalReferences()));
-        }
-
-        private static BigDecimal numericValue(BigDecimal value) {
-            return value == null ? null : value.stripTrailingZeros();
-        }
-    }
 }
