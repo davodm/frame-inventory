@@ -1,5 +1,6 @@
 package com.global.ct.frameinventory.frame.persistence;
 
+import com.global.ct.frameinventory.frame.FrameVersion;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -46,6 +47,13 @@ interface FrameJpaRepository extends JpaRepository<FrameEntity, Long> {
             ORDER BY frame.frameId
             """)
     List<Long> findFrameIdsAfter(@Param("after") long after, Pageable pageable);
+
+    @Query("""
+            SELECT new com.global.ct.frameinventory.frame.FrameVersion(frame.frameId, frame.version)
+            FROM FrameEntity frame
+            ORDER BY frame.frameId
+            """)
+    List<FrameVersion> findVersions();
 
     @Query(value = """
             SELECT DISTINCT region COLLATE utf8mb4_nopad_bin AS region,

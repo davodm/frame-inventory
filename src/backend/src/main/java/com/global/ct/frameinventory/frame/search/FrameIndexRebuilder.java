@@ -45,17 +45,15 @@ class FrameIndexRebuilder {
         }
         build.sample = documents.getLast();
         build.after = build.sample.frameId();
-        build.scanned += documents.size();
     }
 
     void verify(Build build) throws IOException {
-        index.verify(build.name, build.scanned, build.sample);
+        index.verify(build.name, frames.findVersions(), build.sample);
     }
 
     static final class Build {
         final String name;
         private long after;
-        private long scanned;
         private FrameSearchDocument sample;
         boolean scanComplete;
 

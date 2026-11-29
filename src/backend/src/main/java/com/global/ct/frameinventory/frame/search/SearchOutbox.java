@@ -1,5 +1,6 @@
 package com.global.ct.frameinventory.frame.search;
 
+import com.global.ct.frameinventory.frame.FrameVersion;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -74,9 +75,6 @@ public class SearchOutbox {
                 SELECT COALESCE(TIMESTAMPDIFF(SECOND, MIN(created_at), UTC_TIMESTAMP(6)), 0)
                   FROM search_outbox WHERE failed_at IS NULL
                 """, Long.class);
-    }
-
-    public record FrameVersion(long frameId, long version) {
     }
 
     record Entry(long id, long frameId, long version, int attempts) {

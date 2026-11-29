@@ -18,6 +18,7 @@ import com.global.ct.frameinventory.frame.FrameNotFoundException;
 import com.global.ct.frameinventory.frame.FrameOptions;
 import com.global.ct.frameinventory.frame.FrameSnapshot;
 import com.global.ct.frameinventory.frame.FrameStore;
+import com.global.ct.frameinventory.frame.FrameVersion;
 import com.global.ct.frameinventory.frame.FrameVersionConflictException;
 import com.global.ct.frameinventory.frame.FrameWrite;
 import com.global.ct.frameinventory.frame.UnknownFormatException;
@@ -356,7 +357,7 @@ class JpaFrameStore implements FrameStore {
 
     private void recordChanges(List<FrameChangeEntity> history) {
         changeRepository.saveAllAndFlush(history);
-        searchOutbox.append(history.stream().map(change -> new SearchOutbox.FrameVersion(
+        searchOutbox.append(history.stream().map(change -> new FrameVersion(
                 change.getBusinessFrameId(), change.getFrameVersion())).toList());
     }
 
@@ -501,6 +502,12 @@ class JpaFrameStore implements FrameStore {
                 frameIdExclusive,
                 PageRequest.of(0, limit));
         return findByFrameIds(ids);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FrameVersion> findVersions() {
+        return frameRepository.findVersions();
     }
 
     @Override

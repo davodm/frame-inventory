@@ -1,6 +1,7 @@
 package com.global.ct.frameinventory.frame.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.global.ct.frameinventory.MariaDbIntegrationTest;
 import com.global.ct.frameinventory.frame.Frame;
@@ -14,11 +15,14 @@ import com.global.ct.frameinventory.frame.FrameLocation;
 import com.global.ct.frameinventory.frame.FrameStatus;
 import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameWrite;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.opensearch.client.opensearch.OpenSearchClient;
 import org.opensearch.client.opensearch._types.Refresh;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +61,32 @@ class FrameIndexRebuildIntegrationTest extends MariaDbIntegrationTest {
         assertThat(stationNames()).containsExactly("Waterloo", "Paddington", "Victoria");
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "10011, frameId, 10010",
+            "10012, version, 1",
+    })
+    void rejectsACandidateWithAnIncorrectFrameIdOrVersion(long frameId, String field, long wrongValue)
+            throws Exception {
+        save(frameId, "Active station");
+        save(frameId + 3, "Sample station");
+        rebuildIndex();
+        String active = aliasedIndex();
+
+        var candidate = backfillIndex();
+        openSearch.update(request -> request.index(candidate.name).id(Long.toString(frameId))
+                .doc(Map.of(field, wrongValue)), Map.class);
+
+        assertThatThrownBy(() -> publishVerified(candidate)).isInstanceOf(IOException.class);
+        assertThat(aliasedIndex()).isEqualTo(active);
+        assertThat(search.search(SearchPort.Criteria.browse(100)).items())
+                .anySatisfy(frame -> {
+                    assertThat(frame.frameId()).isEqualTo(frameId);
+                    assertThat(frame.version()).isZero();
+                    assertThat(frame.siteName()).isEqualTo("Active station");
+                });
+    }
+
     private List<String> stationNames() {
         return search.search(SearchPort.Criteria.browse(100)).items().stream()
                 .filter(frame -> frame.frameId() >= 10001 && frame.frameId() <= 10003)
@@ -64,10 +94,18 @@ class FrameIndexRebuildIntegrationTest extends MariaDbIntegrationTest {
     }
 
     private void rebuildIndex() throws Exception {
+        publishVerified(backfillIndex());
+    }
+
+    private FrameIndexRebuilder.Build backfillIndex() throws Exception {
         var build = rebuild.begin();
         while (!build.scanComplete) {
             rebuild.backfill(build);
         }
+        return build;
+    }
+
+    private void publishVerified(FrameIndexRebuilder.Build build) throws Exception {
         rebuild.verify(build);
         index.publish(build.name);
     }
