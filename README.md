@@ -19,10 +19,12 @@ docker compose up --build
 
 | Service               | Host port | Container port | Notes                                                  |
 |-----------------------|-----------|----------------|--------------------------------------------------------|
-| frontend              | 3000      | 3000           | Vite dev server, proxies `/api` to the backend         |
+| frontend              | 3000      | 80             | nginx serves the frontend build and proxies `/api`    |
 | backend               | 8080      | 8080           | Frame API and search health                            |
-| mariadb               | 3306      | 3306           | Authoritative frame and history data                   |
-| opensearch            | 9200      | 9200           | Frame-search read model; security disabled locally     |
+| mariadb               |           | 3306           | Authoritative frame and history data                   |
+| opensearch            |           | 9200           | Frame-search read model, security disabled locally     |
+
+Published ports bind to `127.0.0.1`. For direct database and OpenSearch access from the host, run `docker compose -f docker-compose.yml -f compose.debug.yaml up --build` to also publish ports 3306 and 9200.
 
 ### Credentials
 
@@ -48,7 +50,7 @@ The backend rebuilds the search index in the background on startup. To repair th
 Start MariaDB and OpenSearch when running the backend outside Compose:
 
 ```bash
-docker compose up -d mariadb opensearch
+docker compose -f docker-compose.yml -f compose.debug.yaml up -d mariadb opensearch
 ```
 
 The values below match the local Compose service. Supply different environment
@@ -64,6 +66,8 @@ OPENSEARCH_URL=http://localhost:9200 \
 ```
 
 ### Frontend
+
+Start the backend on `127.0.0.1:8080`. If it runs in Compose, start the backend service without the nginx frontend so Vite can use port 3000.
 
 ```bash
 cd src/frontend
