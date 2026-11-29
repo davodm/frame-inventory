@@ -20,8 +20,12 @@ import com.global.ct.frameinventory.frame.FrameSnapshot;
 import com.global.ct.frameinventory.frame.FrameStatus;
 import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameWrite;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
@@ -30,9 +34,12 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -86,18 +93,34 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
     }
 
     @Test
-    void failsInterruptedPendingAndRunningJobs() {
+    void startupRecoveryFailsInterruptedJobsAndRemovesTheirStagedUploads(@TempDir Path tempDirectory) throws Exception {
         Instant now = Instant.parse("2026-11-29T10:00:00Z");
-        jobs.failInterrupted(now.minusSeconds(10), "test cleanup");
+        var storage = new ImportFileStorage(tempDirectory.toString());
+        var recovery = new ImportRecovery(jobs, storage, Clock.fixed(now, ZoneOffset.UTC));
         ImportJob pending = jobs.createPending("pending.csv", "operator", now.minusSeconds(3));
         ImportJob running = jobs.createPending("running.csv", "operator", now.minusSeconds(2));
         jobs.markRunning(running.id(), now.minusSeconds(1));
+        ImportJob completed = jobs.createPending("completed.csv", "operator", now.minusSeconds(4));
+        jobs.markRunning(completed.id(), now.minusSeconds(3));
+        jobs.complete(completed.id(), ImportJobStatus.SUCCEEDED, now.minusSeconds(2), "Import complete.");
+        Path staged = storage.stage(new MockMultipartFile("file", "running.csv", "text/csv", new byte[]{1}));
+        Path unrelated = Files.createFile(staged.resolveSibling("keep.txt"));
 
-        int count = jobs.failInterrupted(now, "Import interrupted by application restart.");
+        recovery.run(new DefaultApplicationArguments());
 
-        assertThat(count).isEqualTo(2);
-        assertThat(jobs.find(pending.id()).orElseThrow().status()).isEqualTo(ImportJobStatus.FAILED);
-        assertThat(jobs.find(running.id()).orElseThrow().status()).isEqualTo(ImportJobStatus.FAILED);
+        for (var job : List.of(pending, running)) {
+            assertThat(jobs.find(job.id())).hasValueSatisfying(failed -> {
+                assertThat(failed.status()).isEqualTo(ImportJobStatus.FAILED);
+                assertThat(failed.completedAt()).isEqualTo(now);
+                assertThat(failed.summary()).isEqualTo("Import interrupted by application restart.");
+            });
+        }
+        assertThat(jobs.find(completed.id())).hasValueSatisfying(done -> {
+            assertThat(done.status()).isEqualTo(ImportJobStatus.SUCCEEDED);
+            assertThat(done.completedAt()).isEqualTo(now.minusSeconds(2));
+        });
+        assertThat(staged).doesNotExist();
+        assertThat(unrelated).exists();
     }
 
     @Test

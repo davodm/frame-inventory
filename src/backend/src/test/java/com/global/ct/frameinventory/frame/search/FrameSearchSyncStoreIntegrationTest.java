@@ -13,6 +13,7 @@ import com.global.ct.frameinventory.frame.FrameLocation;
 import com.global.ct.frameinventory.frame.FrameStatus;
 import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameWrite;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -35,6 +36,7 @@ class FrameSearchSyncStoreIntegrationTest extends MariaDbIntegrationTest {
     @Autowired private OpenSearchClient client;
     @Autowired private FrameOutboxIndexer indexer;
     @Autowired private FrameIndexRebuilder rebuild;
+    @Autowired private MeterRegistry metrics;
 
     @Test
     void rollbackRemovesTheFrameHistoryAndOutboxEntryTogether() {
@@ -85,6 +87,8 @@ class FrameSearchSyncStoreIntegrationTest extends MariaDbIntegrationTest {
         frames.save(write(frame(18006, "Not a number", 0, Set.of())));
         assertThat(index.write(target, List.of(FrameSearchDocument.from(retried))))
                 .allMatch(OpenSearchFrameIndex::applied);
+        var permanentFailures = metrics.get("frame.search.outbox.failed").gauge();
+        double previousFailures = permanentFailures.value();
 
         indexer.deliver(target, null);
 
@@ -92,6 +96,7 @@ class FrameSearchSyncStoreIntegrationTest extends MariaDbIntegrationTest {
         assertThat(outboxVersions(18006)).containsExactly(0L);
         assertThat(jdbc.queryForObject("SELECT last_error FROM search_outbox WHERE frame_id = 18006", String.class))
                 .isEqualTo("BULK_400");
+        assertThat(permanentFailures.value()).isGreaterThan(previousFailures);
         assertThat(client.get(request -> request.index(target).id("18005"), FrameSearchDocument.class).found())
                 .isTrue();
     }

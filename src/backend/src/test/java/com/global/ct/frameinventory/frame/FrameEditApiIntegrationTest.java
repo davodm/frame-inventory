@@ -25,10 +25,8 @@ import java.util.stream.Stream;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -287,29 +285,6 @@ class FrameEditApiIntegrationTest extends MariaDbIntegrationTest {
                 .andExpect(jsonPath("$.errors[0].field").value(field))
                 .andExpect(jsonPath("$.errors[0].code").value(code));
         assertThat(store.findHistory(frameId(created))).hasSize(1);
-    }
-
-    @ParameterizedTest
-    @MethodSource("invalidIfMatchValues")
-    void rejectsMissingOrMalformedIfMatch(String ifMatch, int expectedStatus, String code) throws Exception {
-        MvcResult created = createDraft("""
-                {"status":"DRAFT"}
-                """);
-        replace(location(created), ifMatch, EMPTY_REPLACEMENT)
-                .andExpect(status().is(expectedStatus))
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value(code));
-        assertThat(store.findHistory(frameId(created))).hasSize(1);
-    }
-
-    private static Stream<Arguments> invalidIfMatchValues() {
-        return Stream.of(
-                Arguments.of(null, 428, "PRECONDITION_REQUIRED"),
-                Arguments.of(" ", 400, "INVALID_PRECONDITION"),
-                Arguments.of("*", 400, "INVALID_PRECONDITION"),
-                Arguments.of("\"opaque\", *", 400, "INVALID_PRECONDITION"),
-                Arguments.of("frame-3000000000-v0", 400, "INVALID_PRECONDITION"),
-                Arguments.of("\"unclosed-quote", 400, "INVALID_PRECONDITION"));
     }
 
     @ParameterizedTest

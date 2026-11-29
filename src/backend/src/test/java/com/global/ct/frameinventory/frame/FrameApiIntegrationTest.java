@@ -16,7 +16,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -222,34 +221,6 @@ class FrameApiIntegrationTest extends MariaDbIntegrationTest {
                 .andExpect(jsonPath("$.errors[0].field").value(field))
                 .andExpect(jsonPath("$.errors[0].code").value(code))
                 .andExpect(jsonPath("$.errors[0].message").isString());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "{",
-        "{\"status\":\"draft\"}",
-        "{\"status\":\" DRAFT \"}",
-        "{\"status\":\"DRAFT\",\"format\":{\"displayType\":\" DIGITAL \"}}",
-        "{\"status\":0}",
-        "{\"status\":\"DRAFT\",\"frameId\":123}",
-        "{\"status\":\"DRAFT\",\"description\":123}",
-        "{\"status\":\"DRAFT\",\"format\":{\"numberOfSlots\":1.5}}",
-        "{\"status\":\"DRAFT\",\"format\":{\"numberOfSlots\":\"6\"}}",
-        "{\"status\":\"DRAFT\",\"commercial\":{\"premium\":1}}",
-        "{\"status\":\"DRAFT\",\"location\":{\"siteNo\":true}}",
-        "{\"status\":\"DRAFT\",\"format\":{\"sizeGroupCode\":\"006\"}}",
-        "{\"status\":\"DRAFT\"} {}"
-    })
-    void rejectsMalformedOrCoercedJson(String body) throws Exception {
-        mvc.perform(post("/api/frames")
-                        .header("X-User", "inventory-operator")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(400))
-                .andExpect(jsonPath("$.instance").value("/api/frames"))
-                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }
 
     @ParameterizedTest

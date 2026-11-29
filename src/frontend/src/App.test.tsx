@@ -323,6 +323,26 @@ describe('frame history', () => {
     expect(await screen.findByText('Older operator')).toBeTruthy()
     expect(api.mock.calls.some(([path]) => String(path).includes('source=UI&cursor=older%2F%2Bevents'))).toBe(true)
   })
+
+  it('retries a failed history request and shows an empty filtered page', async () => {
+    let completeFirstRequest: (response: Response) => void = () => { throw new Error('History request did not start') }
+    const firstResponse = new Promise<Response>((resolve) => { completeFirstRequest = resolve })
+    const historyPath = `/api/frames/${frameId}/history?source=UI`
+    let response = firstResponse
+    api.mockImplementation(async (path) => path === historyPath ? response : defaultApi(path))
+
+    renderAt(`/frames/${frameId}/history?source=UI`)
+
+    expect(await screen.findByText('Loading history…')).toBeTruthy()
+    completeFirstRequest(problem(503, 'History is temporarily unavailable', 'Try again shortly.'))
+    expect((await screen.findByRole('alert')).textContent).toContain('History is temporarily unavailable')
+
+    response = Promise.resolve(Response.json({ items: [], nextCursor: null }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry history' }))
+
+    expect(await screen.findByText('No changes match this source.')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
 })
 
 describe('CSV import', () => {
@@ -402,6 +422,30 @@ describe('CSV import', () => {
 })
 
 describe('frame search', () => {
+  it('retries an unavailable search with the same filters and shows an empty result', async () => {
+    const emptyResult: FrameSearchResponse = { ...searchResult, items: [], total: 0, nextCursor: null }
+    const failedResponse = problem(503, 'Search is temporarily unavailable', 'Try again shortly.')
+    let response = failedResponse
+    api.mockImplementation(async (path) => {
+      const url = new URL(String(path), 'http://test')
+      return url.pathname === '/api/frames' && url.searchParams.get('region') === 'London'
+        ? response
+        : defaultApi(path)
+    })
+
+    renderAt('/frames?region=London')
+
+    expect(screen.getByText('Loading frames…')).toBeTruthy()
+    expect((await screen.findByRole('alert')).textContent).toContain('Search is temporarily unavailable')
+
+    response = Response.json(emptyResult)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry search' }))
+
+    expect(await screen.findByText('No frames match the search.')).toBeTruthy()
+    expect(screen.getByLabelText('Current path').textContent).toBe('/frames?region=London')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('renders server rows and writes selected facets to the URL', async () => {
     renderAt('/frames')
     const link = await screen.findByRole('link', { name: frameId })

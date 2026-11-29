@@ -290,6 +290,40 @@ Publish UI port 3000 and API port 8080 on loopback. The optional debug overlay p
 
 Start MariaDB and single-node OpenSearch independently. Spring waits for MariaDB to initialize, and nginx waits for Spring's database-backed readiness check. Give each service a startup grace period and keep search readiness separate from backend readiness. Accept yellow or green for OpenSearch cluster health. Disable index memory mapping and memory locking in the reviewer stack to avoid host tuning for this data set.
 
+### 2026-11-29 — Testing and observability
+
+**Status:** Accepted
+
+Use the smallest test layer that can prove each behaviour. Give real datastore coverage to atomic frame and history changes, idempotent CSV imports, and search recovery. Use structured container logs, Spring Boot Actuator, and Micrometer for the exercise.
+
+**Test layers**
+
+- **Backend unit.** Prove domain rules and transformations with small fixtures. Cover status reasons, coordinate pairs and bounds, London-local timestamp conversion, preservation of leading zeroes, duplicate frame IDs, link planning, and no-op detection.
+- **Web slice.** Prove the HTTP contract with Spring MVC and stubbed application services. Cover strict JSON and multipart binding, create and upload response headers, edit preconditions, and safe `ProblemDetail` responses with stable codes and request correlation.
+- **Testcontainers integration.** Use real MariaDB for Flyway, persistence mappings, one-winner concurrent edits, and atomic frame, history, and outbox writes. Import the supplied CSV and verify that repeat imports leave frames, versions, and history unchanged. Cover partial success and interrupted jobs. Use real OpenSearch for ranking, facets, stable cursors, retry and replay, and catch-up after an outage. Verify that search returns `503` during the outage and that edits and imports still commit.
+- **Frontend.** Use Vitest and Testing Library with controlled HTTP responses. Cover loading, empty, and error states, URL-backed search and cursor recovery, preservation of unsaved input on `412`, import polling and terminal reports, and navigation from a history event to its Import Job report.
+- **Compose smoke.** On fresh volumes, upload the supplied CSV through nginx, verify the import result and frame detail, poll for search visibility, and check that an edit appears in history. Keep a short browser pass for upload, navigation, and direct-route reload. Use bounded polling for asynchronous operations.
+
+Run the backend tests and the frontend lint, build, and tests for changes in those areas. Run the Compose smoke before submission and after changes to packaging, proxying, or startup.
+
+**Logs and request correlation**
+
+- Write one structured API completion event with method, route template, status, elapsed time, request ID, and a stable error code when applicable. Log Import Job acceptance, start, and terminal outcome with job ID, elapsed time, and aggregate counts. Log search rebuild start, publication, failure, and recovery. Rate-limit recurring retry messages.
+- Exclude personal data, `X-User` values, credentials, request and response bodies, CSV rows, filenames, raw search terms and query strings, and exception messages that can echo input. Apply these exclusions to nginx access logs as well. Use frame history for actors and field diffs, and Import Job reports for row issues.
+- Validate a bounded `X-Request-ID` at ingress or generate one. Echo it in the response header and use the same value for `ProblemDetail.traceId` and request logs. Carry the submission request ID into the import worker and log it with the Import Job ID so subsequent report requests can be linked to the job.
+
+**Metrics**
+
+- **Imports.** Track terminal jobs by outcome, queue depth, oldest waiting job age, queue wait, processing duration, queue rejections, and row counts by outcome. Keep partial success distinct from job failure.
+- **Search.** Track request volume, p95 latency, and `503` rate. Keep the outbox depth, oldest pending age, and permanent failure gauges. Measure commit-to-search visibility with a controlled edit and a fresh search after refresh, using the existing target of 95% of ordinary edits within three seconds under healthy, steady load.
+- Use bounded labels such as route, status, and outcome. Keep request IDs, job IDs, and frame IDs in logs.
+
+**Health**
+
+- `/api/health` reports HTTP reachability with service name, status, and timestamp. `/actuator/health/liveness` reports process liveness independently of dependencies.
+- `/actuator/health/readiness` returns `200` when the application and MariaDB are ready to serve database-backed requests and `503` otherwise. Compose gates on this check.
+- `/actuator/health/search` returns `200` when there is a usable active index, including during a rebuild, and `503` until the first index is ready or during an outage. A search outage leaves database-backed readiness intact. Report projection lag through metrics and keep dependency probes bounded.
+
 ## AI review log
 
 ### 2026-11-29 — Frame API review follow-up

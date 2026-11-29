@@ -43,6 +43,20 @@ class CsvFrameReaderTest {
     }
 
     @Test
+    void readsWinterTimestampsAtTheGmtOffset() throws IOException {
+        String winterRow = fixtureLines().get(1)
+                .replace("2022-10-01 16:22:50", "2022-01-15 16:22:50")
+                .replace("2026-05-11 22:11:41", "2026-01-15 22:11:41");
+
+        var row = reader(Set.of()).read(csv(fixtureHeader(), winterRow), FORMAT_CODES).rows().getFirst();
+
+        assertThat(row).isInstanceOfSatisfying(CsvFrameReader.ValidRow.class, valid -> {
+            assertThat(valid.createdAt()).isEqualTo(Instant.parse("2022-01-15T16:22:50Z"));
+            assertThat(valid.modifiedAt()).isEqualTo(Instant.parse("2026-01-15T22:11:41Z"));
+        });
+    }
+
+    @Test
     void rejectsMissingUnknownDuplicateAndBlankHeadersButDoesNotRequireIgnoredHeaders() throws IOException {
         String header = fixtureHeader();
 

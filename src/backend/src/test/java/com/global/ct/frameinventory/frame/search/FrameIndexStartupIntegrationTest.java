@@ -2,6 +2,8 @@ package com.global.ct.frameinventory.frame.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -39,6 +41,10 @@ class FrameIndexStartupIntegrationTest extends MariaDbIntegrationTest {
 
     @Test
     void backendStartsAndPublishesItsFirstIndexWhenOpenSearchRecovers() throws Exception {
+        mvc.perform(get("/api/health")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.service").value("frame-inventory-backend"))
+                .andExpect(jsonPath("$.timestamp").isString());
         mvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk());
         mvc.perform(get("/actuator/health/search")).andExpect(status().isServiceUnavailable());
         mvc.perform(get("/api/frames")).andExpect(status().isServiceUnavailable())
@@ -63,11 +69,21 @@ class FrameIndexStartupIntegrationTest extends MariaDbIntegrationTest {
 
         proxy.disable();
         try {
+            mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("UP"));
+            mvc.perform(get("/actuator/health/readiness")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("UP"));
+            mvc.perform(get("/actuator/health/search")).andExpect(status().isServiceUnavailable());
+            mvc.perform(get("/api/frames")).andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.code").value("SEARCH_UNAVAILABLE"));
+
             replace(framePath, currentTag, "Central Interchange", 2);
             replace(framePath, entityTag(framePath), "Central Interchange", 2);
             mvc.perform(get(framePath + "/history")).andExpect(status().isOk())
                     .andExpect(jsonPath("$.items[0].frameVersion").value(2));
             assertThat(jdbc.queryForList("SELECT frame_version FROM search_outbox", Long.class)).containsExactly(2L);
+            mvc.perform(get("/actuator/metrics/frame.search.outbox.pending")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.measurements[0].value").value(1.0));
 
             byte[] csv;
             try (var input = new ClassPathResource("importing/valid-legacy-rows.csv").getInputStream()) {
@@ -79,15 +95,26 @@ class FrameIndexStartupIntegrationTest extends MariaDbIntegrationTest {
             await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                     mvc.perform(get(imported.getHeader(HttpHeaders.LOCATION))).andExpect(status().isOk())
                             .andExpect(jsonPath("$.status").value("SUCCEEDED")));
+            await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                    mvc.perform(get("/actuator/metrics/frame.search.outbox.oldest.pending.seconds"))
+                            .andExpect(status().isOk())
+                            .andExpect(jsonPath("$.measurements[0].value", greaterThanOrEqualTo(1.0))));
         } finally {
             proxy.enable();
         }
 
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
-            var items = search.search(SearchPort.Criteria.browse(10)).items();
-            assertThat(items).extracting(SearchPort.Summary::frameId)
-                    .contains(1_234_925_700L, 2_000_110_255L);
-            assertThat(items).extracting(SearchPort.Summary::siteName).contains("Central Interchange");
+            mvc.perform(get("/actuator/health/search")).andExpect(status().isOk());
+            mvc.perform(get("/api/frames").param("q", "1234925700"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].frameId").value(1_234_925_700L));
+            mvc.perform(get("/api/frames").param("q", "2000110255"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].frameId").value(2_000_110_255L));
+            mvc.perform(get("/api/frames").param("q", "Central Interchange"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.items[*].siteName", hasItem("Central Interchange")));
+            mvc.perform(get("/actuator/metrics/frame.search.outbox.pending")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.measurements[0].value").value(0.0));
+            mvc.perform(get("/actuator/metrics/frame.search.outbox.oldest.pending.seconds")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.measurements[0].value").value(0.0));
         });
 
         var latency = proxy.toxics().latency("slow-frames-search", ToxicDirection.DOWNSTREAM, 4000);
