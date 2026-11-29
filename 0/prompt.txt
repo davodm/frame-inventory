@@ -1,0 +1,24 @@
+this is an excersie, and we are in the middle of building the project.
+
+let's act as senior software engineer, read [DECISIONS.md](docs/DECISIONS.md) design frame search for api route GET `/api/frame` with opensearch as a read model and mariadb as the source of truth.
+
+requirements:
+
+- paging and sorting; filters environment, region, status, type; free text q over frame ID, station, airport, address, town and postcode, tolerant of typos; filter counts for the sidebar.
+- Compare ways to keep the index in sync: writing to OpenSearch inside the request, @TransactionalEventListener after commit, a transactional outbox with an indexer, and CDC.
+- also cover: index mapping, idempotency and ordering (external versioning), the initial load and repairing drift (rebuild with an alias swap), how quickly an edit should become searchable, behaviour when OpenSearch is down, and how to test it.
+
+recommend one design. No code
+
+---
+
+1. you are right about `api/frames` it was my typo mistake.
+2. check indexer is considered properly in the suggestion
+3. rebuild with an alias swap on startup
+4. and also consider if opensearch is down, search returns 503 and everything else keeps working. No SQL fallback, because that would mean building search twice
+
+-correct me if i'm wrong
+
+---
+
+add a decision “Frame search with OpenSearch” to docs/DECISIONS.md in the same format as the existing entries, based on the exploration above and decisions we've made. then commit it
