@@ -90,6 +90,25 @@ Compose leaves container limits unset. The Spring Boot and OpenSearch maximum he
 
 ## How I worked with AI
 
+I started by reading the brief and the starter repo and getting the basics clear: what a frame is, what the four features need, and what the provided infrastructure was for. Then I opened `data/inventory_frame.csv` myself to get a feel for the data before involving the agent. I set up Codex with a clean profile and made sure Entire was capturing sessions before writing any code. Almost every change in this repo went through Codex, and you can see every session in the checkpoints. I also used a separate chat assistant outside the repo to plan steps and sanity-check Codex's proposals.
+
+My first Codex sessions were read-only. I asked it to explain the repo, then to review my AGENTS.md. I took three of its five suggestions, deferred the ID rules until I'd designed the data model, and turned down a separate contract document in favour of `docs/DECISIONS.md`. For the data, I had Codex write `scripts/profile_csv.py` so the findings came from a script anyone can rerun, not from me eyeballing the file.
+
+From then on I used the same loop for anything that mattered: Codex explores the options with evidence, I check it, I decide, Codex records the decision in `DECISIONS.md`, and only then does it implement, starting with a test. For search, I added an explicit gate so the sync with OpenSearch was designed before any of it was built.
+
+Corrections went both ways:
+
+- Codex's first data model was over-engineered (legacy timestamp columns, legacy_* fields), and I cut it back.
+- I wanted `site_no` to be numeric. The profile showed 681 alphanumeric values, so Codex was right and it stayed text.
+- In the import design I caught that linked rows reference frames further down the file and would fail the foreign keys if each row had its own transaction. I also caught that copying `modified_date` on updates could move `updatedAt` backwards.
+- Code reviews found an import that could appear below the edit it overwrote in history, and a case where the audit field list silently decided whether an update was saved. Both were reproduced against MariaDB and fixed test-first.
+
+I ran several review rounds as the work went on and treated the findings as claims to verify, not instructions. In the final review I checked all ten findings against the code, downgraded one that was overstated, and fixed the rest one commit at a time, each with a failing test first. I also ran aislop as a quality gate (87 -> 91) and split the two largest classes without changing behaviour.
+
+Note: Codex's safety filter blocked a session while it was finishing the upload row limit, probably because of how the memory problem was described. I ran both test suites on the staged change myself and committed it by hand.
+
+The reasoning behind each choice is in `docs/DECISIONS.md`, and its AI review log lists the main corrections.
+
 ## Entire checkpoints
 
 Install the Entire CLI and use a full clone of this repository. From the repository root, list available checkpoints and open a published example. [Entire CLI](https://github.com/entireio/cli)
