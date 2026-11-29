@@ -278,6 +278,18 @@ Keep the ten most recent accepted CSV submissions from this browser in local sto
 
 Offer an editable **Acting as** name in the top bar for audit attribution. Trim the name and validate that it is nonblank, fits the 100-character limit, and can be sent as a browser request header. Store the saved name in local storage and default to **Guest** when there is no valid saved name. Send the active name, including Guest, as `X-User` on create, edit, and CSV upload. Each Import Job retains the actor active at submission.
 
+### 2026-11-29 — Runtime and containers
+
+**Status:** Accepted
+
+Use `docker compose up --build` as the reviewer entry point. Build the frontend with Node and serve the static output from nginx. Fall back to the React entry point for browser routes, and proxy `/api` on the same origin with the path, query string, and incoming `X-Request-ID` intact. Allow an 11 MiB API request body so Spring can enforce the 10 MiB CSV file limit with room for multipart overhead. Keep Vite and its API proxy for local development. A separate browser origin would add CORS configuration for editing and import headers.
+
+Build Spring Boot with a Java 21 JDK and run the JAR on a Temurin 21 JRE as a dedicated non-root user with an owned CSV staging directory. Start with a 384 MiB maximum heap. Leave container memory limits unset for the reviewer stack and measure the build, full import, and index rebuild before considering limits.
+
+Publish UI port 3000 and API port 8080 on loopback. The optional debug overlay publishes MariaDB port 3306 and OpenSearch port 9200 on loopback for host-side tools. Use project-scoped container and volume names so a separate Compose project can test the stack with fresh data.
+
+Start MariaDB and single-node OpenSearch independently. Spring waits for MariaDB to initialize, and nginx waits for Spring's database-backed readiness check. Give each service a startup grace period and keep search readiness separate from backend readiness. Accept yellow or green for OpenSearch cluster health. Disable index memory mapping and memory locking in the reviewer stack to avoid host tuning for this data set.
+
 ## AI review log
 
 ### 2026-11-29 — Frame API review follow-up
