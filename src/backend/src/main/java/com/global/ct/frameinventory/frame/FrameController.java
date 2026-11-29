@@ -1,11 +1,9 @@
 package com.global.ct.frameinventory.frame;
 
+import com.global.ct.frameinventory.common.MutationActor;
 import jakarta.validation.Valid;
-import jakarta.validation.Validator;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 import java.net.URI;
-import java.util.List;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,18 +21,18 @@ import org.springframework.web.bind.annotation.RestController;
 class FrameController {
 
     private final FrameService frames;
-    private final Validator validator;
+    private final MutationActor actors;
 
-    FrameController(FrameService frames, Validator validator) {
+    FrameController(FrameService frames, MutationActor actors) {
         this.frames = frames;
-        this.validator = validator;
+        this.actors = actors;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<FrameResponse> create(
             @RequestHeader HttpHeaders headers,
             @Valid @RequestBody CreateFrameRequest request) {
-        String actor = requireActor(headers.getOrEmpty("X-User"));
+        String actor = actors.require(headers);
         Frame frame = frames.create(request.toCommand(), actor);
         return ResponseEntity.created(URI.create("/api/frames/" + frame.frameId()))
                 .eTag(FrameEntityTags.forFrame(frame))
@@ -52,22 +50,10 @@ class FrameController {
             @PathVariable @Positive long frameId,
             @RequestHeader HttpHeaders headers,
             @Valid @RequestBody ReplaceFrameRequest request) {
-        String actor = requireActor(headers.getOrEmpty("X-User"));
+        String actor = actors.require(headers);
         var acceptedVersions = FrameEntityTags.acceptedVersions(frameId, headers.getOrEmpty(HttpHeaders.IF_MATCH));
         Frame frame = frames.replace(frameId, acceptedVersions, request.toCommand(), actor);
         return FrameResponse.from(frame);
     }
 
-    private String requireActor(List<String> values) {
-        if (!validator.validate(new ActorHeader(values)).isEmpty()) {
-            throw new InvalidActorException();
-        }
-        return values.getFirst();
-    }
-
-    private record ActorHeader(@Size(min = 1, max = 1) List<@NonBlankValue @Size(max = 128) String> values) {
-    }
-
-    static class InvalidActorException extends RuntimeException {
-    }
 }

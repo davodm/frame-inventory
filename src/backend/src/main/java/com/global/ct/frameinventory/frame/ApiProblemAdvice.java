@@ -1,6 +1,11 @@
 package com.global.ct.frameinventory.frame;
 
+import com.global.ct.frameinventory.common.MutationActor;
 import com.global.ct.frameinventory.importing.CsvHeaderValidationException;
+import com.global.ct.frameinventory.importing.ImportFileTooLargeException;
+import com.global.ct.frameinventory.importing.ImportJobNotFoundException;
+import com.global.ct.frameinventory.importing.ImportQueueFullException;
+import com.global.ct.frameinventory.importing.InvalidImportFileNameException;
 import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
@@ -20,6 +25,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
@@ -37,7 +44,7 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleTypeMismatch(
             TypeMismatchException exception, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {
-        return response(invalidParameter(), headers);
+        return response(invalidParameter(request), headers);
     }
 
     @Override
@@ -48,7 +55,7 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
             return super.handleHandlerMethodValidationException(exception, headers, status, request);
         }
         if (!exception.getValueResults().isEmpty()) {
-            return response(invalidParameter(), headers);
+            return response(invalidParameter(request), headers);
         }
         List<FieldError> bodyErrors = exception.getBeanResults().stream()
                 .flatMap(errors -> errors.getFieldErrors().stream())
@@ -61,6 +68,21 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
             MethodArgumentNotValidException exception, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {
         return response(validationProblem(fieldViolations(exception.getFieldErrors())), headers);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMissingServletRequestPart(
+            MissingServletRequestPartException exception, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        return response(problem(HttpStatus.BAD_REQUEST, "IMPORT_FILE_REQUIRED",
+                "Import file is required", "Send one CSV file in the file multipart field."), headers);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMaxUploadSizeExceededException(
+            MaxUploadSizeExceededException exception, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        return response(importFileTooLarge(), headers);
     }
 
     @ExceptionHandler(FrameValidationException.class)
@@ -85,10 +107,34 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
                 "format.formatCode", "UNKNOWN_FORMAT", "must identify an existing format definition")));
     }
 
-    @ExceptionHandler(FrameController.InvalidActorException.class)
+    @ExceptionHandler(MutationActor.ActorRequiredException.class)
     ProblemDetail invalidActor() {
         return problem(HttpStatus.BAD_REQUEST, "ACTOR_REQUIRED", "Acting user is required",
                 "Send one nonblank X-User header of at most 128 characters.");
+    }
+
+    @ExceptionHandler(ImportFileTooLargeException.class)
+    ProblemDetail importFileTooLargeException() {
+        return importFileTooLarge();
+    }
+
+    @ExceptionHandler(InvalidImportFileNameException.class)
+    ProblemDetail invalidImportFileName() {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_FILE_NAME",
+                "Import file name is invalid",
+                "Use a base file name of at most 255 characters with no control characters.");
+    }
+
+    @ExceptionHandler(ImportQueueFullException.class)
+    ProblemDetail importQueueFull() {
+        return problem(HttpStatus.SERVICE_UNAVAILABLE, "IMPORT_QUEUE_FULL",
+                "Import queue is full", "Try the import again after an existing job has completed.");
+    }
+
+    @ExceptionHandler(ImportJobNotFoundException.class)
+    ProblemDetail importJobNotFound() {
+        return problem(HttpStatus.NOT_FOUND, "IMPORT_JOB_NOT_FOUND", "Import job not found",
+                "No import job exists with this ID.");
     }
 
     @ExceptionHandler(FrameNotFoundException.class)
@@ -162,9 +208,17 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    private static ProblemDetail invalidParameter() {
+    private static ProblemDetail invalidParameter(WebRequest request) {
+        String parameter = request.getDescription(false).contains("/api/imports/")
+                ? "import job ID"
+                : "frame ID";
         return problem(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Invalid request parameter",
-                "The frame ID must be a positive 64-bit integer.");
+                "The " + parameter + " must be a positive 64-bit integer.");
+    }
+
+    private static ProblemDetail importFileTooLarge() {
+        return problem(HttpStatus.PAYLOAD_TOO_LARGE, "IMPORT_FILE_TOO_LARGE",
+                "Import file is too large", "The CSV file must not exceed 10 MiB.");
     }
 
     private static ProblemDetail problem(

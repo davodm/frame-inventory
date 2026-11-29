@@ -23,6 +23,7 @@ import java.io.PushbackInputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.CodingErrorAction;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -89,7 +90,7 @@ public final class CsvFrameReader {
     public Result read(InputStream source) throws IOException {
         Objects.requireNonNull(source, "source");
         try (InputStream withoutBom = withoutUtf8Bom(source);
-                InputStreamReader reader = new InputStreamReader(withoutBom, StandardCharsets.UTF_8);
+                InputStreamReader reader = utf8Reader(withoutBom);
                 CSVParser parser = CSV_FORMAT.parse(reader)) {
             List<CSVRecord> records = parser.getRecords();
             if (records.isEmpty()) {
@@ -117,6 +118,21 @@ public final class CsvFrameReader {
                     .toList();
             List<LinkGroup> linkGroups = linkGroups(validRows);
             return new Result(rows, linkGroups);
+        }
+    }
+
+    public void validateHeader(InputStream source) throws IOException {
+        Objects.requireNonNull(source, "source");
+        try (InputStream withoutBom = withoutUtf8Bom(source);
+                InputStreamReader reader = utf8Reader(withoutBom);
+                CSVParser parser = CSV_FORMAT.parse(reader)) {
+            var records = parser.iterator();
+            if (!records.hasNext()) {
+                throw new CsvHeaderValidationException(List.of(
+                        new CsvHeaderValidationException.HeaderIssue(
+                                "header", "HEADER_REQUIRED", "CSV header is required")));
+            }
+            validateHeaders(records.next().toList());
         }
     }
 
@@ -399,6 +415,12 @@ public final class CsvFrameReader {
             stream.unread(prefix);
         }
         return stream;
+    }
+
+    private static InputStreamReader utf8Reader(InputStream source) {
+        return new InputStreamReader(source, StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT));
     }
 
     private static String nullable(String value) {

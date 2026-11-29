@@ -177,9 +177,13 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("""
                     INSERT INTO import_job (
-                        file_name, status, requested_at, total_rows,
-                        succeeded_rows, failed_rows, version
-                    ) VALUES ('frames.csv', 'RUNNING', CURRENT_TIMESTAMP(6), 0, 0, 0, 0)
+                        file_name, actor, status, requested_at, total_rows,
+                        created_rows, updated_rows, unchanged_rows, invalid_rows, warning_count,
+                        issues, issues_truncated, version
+                    ) VALUES (
+                        'frames.csv', 'CSV operator', 'RUNNING', CURRENT_TIMESTAMP(6), 0,
+                        0, 0, 0, 0, 0, JSON_ARRAY(), FALSE, 0
+                    )
                     """, new String[] {"id"});
             return statement;
         }, keys);

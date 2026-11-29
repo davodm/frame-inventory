@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: frame-inventory-backend
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
   flyway:
     enabled: true
   jpa:
@@ -27,3 +31,7 @@ logging:
     org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver: INFO
     org.springframework.web.servlet.mvc.method.annotation.HttpEntityMethodProcessor: INFO
     org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: INFO
+
+app:
+  import:
+    temp-base: ${IMPORT_TEMP_BASE:${java.io.tmpdir}}
