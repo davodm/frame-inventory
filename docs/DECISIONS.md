@@ -108,7 +108,7 @@ Design the MariaDB-to-OpenSearch synchronization before implementing frame searc
 - index mapping evolution, reindexing, and full rebuilds from MariaDB;
 - automated testing of successful, delayed, duplicated, and failed synchronization.
 
-The mechanism itself—for example an outbox, change-data capture, or synchronous indexing—remains undecided.
+The [Frame search with OpenSearch](#2026-11-29--frame-search-with-opensearch) decision below selects the synchronization mechanism and covers this gate.
 
 ### 2026-11-29 — API conventions
 
@@ -212,6 +212,43 @@ The Java diff logic can be tested independently, and existing MariaDB integratio
 
 - **Hibernate Envers.** Transactional entity revisions would still need to be compared and assembled into timeline entries, including changes to references and links. Import attribution would require custom revision metadata and explicit context from the worker. Revisit if querying complete frame snapshots at past revisions becomes a primary requirement.
 - **MariaDB triggers.** Triggers can capture row changes in the same transaction, including direct SQL writes. Grouping changes across tables into one Frame Change and passing the import actor and job ID safely through pooled database sessions would add complexity. Revisit if other systems routinely write directly to the frame tables and those writes must be audited.
+
+### 2026-11-29 — Frame search with OpenSearch
+
+**Status:** Accepted
+
+Serve `GET /api/frames` from OpenSearch. Keep MariaDB authoritative for frame details, writes, history, and import outcomes. Use a transactional outbox and one background indexer in the backend process. This keeps OpenSearch off the write path and gives the indexer durable work to retry after an outage or restart without adding a service to Compose.
+
+**Search contract and mapping**
+
+- Accept bounded `q`, repeatable `environment`, `region`, `status`, and `type` filters, and school-distance bounds. `type` selects `DisplayType`. Values within one filter are ORed. Different filters are ANDed.
+- Index one document per frame under its immutable business frame ID. Version the explicit mapping and analyzers in the repository. Use keywords for exact filters, frame ID lookup, and External Reference values. Use analyzed text for site name, address, town, and description, a date for `updatedAt`, and numeric fields for frame ID sorting and school distance. Preserve stored values for display and derive a compact, case-normalized postcode for matching.
+- Search frame ID, site name, address, town, postcode, description, and External Reference values. The stored site name represents the imported station or airport under the existing station-first rule. Rank exact identifiers and phrases ahead of fuzzy matches. Bound the query length, token count, and fuzzy expansions. Allow a lower-ranked single-edit match for a numeric frame ID or full postcode when there is no exact identifier match.
+- Sort by relevance when `q` is supplied and by newest update otherwise. Allow explicit sorting by update time or numeric frame ID in either direction and use ascending frame ID to break ties. Use an OpenSearch Point in Time and `search_after` for pagination. Bind the opaque cursor to the query, filters, and sort. Return `400 Bad Request` for expired or mismatched cursors so the client can start a fresh search.
+- Return `items`, exact `total`, `limit` from 1 through 100, nullable `nextCursor`, and `facets` from the same index snapshot. For each facet, count across all pages using the query and every filter except its own selections. Include known enum values and selected regions even when their counts are zero. Return `200 OK` with an empty list when there are no hits.
+
+**Outbox delivery and availability**
+
+- In `FrameStore.save` and `FrameStore.importGroup`, enqueue the business frame ID and version in a Flyway-managed outbox in the same transaction as each changed frame and its immutable Frame Change. Include affected link peers. Unchanged, invalid, and rolled-back writes create no outbox work.
+- Poll pending rows in bounded batches using an execution loop independent of the CSV import worker. Read each frame and its version from the same committed snapshot, build a complete document, and bulk-index outside the MariaDB transaction. Set the strict OpenSearch external version to the version actually read plus one so frame version `0` starts at external version `1`. Acknowledge each successful bulk item or confirmed external-version conflict individually. Retries and out-of-order delivery therefore converge to the latest state. A future hard delete must advance the version and leave a durable tombstone excluded from hits and facets.
+- Retry transient failures with bounded backoff and retain permanent failures for inspection and replay. Track backlog, oldest pending work, and permanent failures. Aim for 95% of ordinary edits to appear in a fresh search within three seconds of commit under healthy, steady load. Measure search visibility after refresh. Direct frame reads provide read-after-write access, and an Import Job can finish before its changes become searchable.
+- Return `503 Service Unavailable` as a `ProblemDetail` if OpenSearch cannot serve search, the index is unavailable, or the search result is incomplete. An available index can serve results while the outbox catches up. Create, edit, import, detail, and history continue against MariaDB. OpenSearch is the sole search implementation.
+
+**Startup rebuild and drift repair**
+
+- Keep the backend startup dependency on MariaDB and remove the Compose startup dependency on OpenSearch. On every backend startup, schedule a rebuild in the background and retry when OpenSearch is unavailable. Use the same rebuild procedure to repair drift or adopt a new mapping.
+- Create a fresh physical index and register it with the worker before reading MariaDB in bounded frame-ID batches through `FrameStore.findBatchAfter`. Keep serving a usable active index through a stable alias. During backfill, deliver outbox updates to the candidate and any active index. Acknowledge after each target has accepted the update or already holds the same or a newer version. This covers writes the scan can miss, including imports with IDs behind its cursor. External versions keep backfill from overwriting newer updates.
+- After backfill and catch-up, finish the in-flight batch, refresh the candidate, and verify frame IDs, versions, and representative document contents. Atomically move the alias to the verified index or install it if this is the first build. Writes committed during cutover remain in the outbox for the worker to deliver to the new index. Persist rebuild state and use the alias to resolve the active index after a restart or an ambiguous swap response. If the candidate fails, keep the active index in service and retry the rebuild. Retain the previous index until its outstanding search cursors expire.
+
+**Rejected alternatives**
+
+- **OpenSearch writes in the request.** Couples write latency and availability to OpenSearch. Indexing before commit can expose rolled-back state. Indexing after commit can leave a saved frame unindexed if the second write fails.
+- **`@TransactionalEventListener(AFTER_COMMIT)`.** Publishes only after a successful commit, but an in-memory event can be lost before it reaches OpenSearch. Async execution leaves that failure window open.
+- **Change data capture.** Captures writes outside the application, but requires a binlog connector, offset and retention management, and reconstruction across the frame tables. Revisit if other systems write directly to the inventory or several consumers need the stream.
+
+**Verification**
+
+Exercise the design against real MariaDB and OpenSearch. Cover exact and mistyped queries, postcode normalization, nullable drafts, filter counts, stable cursor paging through concurrent edits, and expiry. Verify atomic rollback, no-op writes, link peers, partial bulk failures, duplicate and out-of-order deliveries, and a crash after indexing but before acknowledgement. Start the backend with OpenSearch down and verify that search returns `503` while edits and imports commit. Restore OpenSearch and verify automatic catch-up. Rebuild with concurrent writes, repair a corrupted document, and restart around the alias swap.
 
 ## AI review log
 
