@@ -1,0 +1,5 @@
+i think next is to have a GET request /api/meta/options returning the allowed enum values (status, type, environment, size class, pricing grade) and the distinct regions, towns and formats from db, for form dropdowns (with a test). correct me if i'm wrong.
+
+---
+
+please do it then
