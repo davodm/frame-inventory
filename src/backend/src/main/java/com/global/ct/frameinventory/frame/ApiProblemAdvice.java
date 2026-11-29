@@ -22,9 +22,11 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
@@ -44,6 +46,11 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleTypeMismatch(
             TypeMismatchException exception, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {
+        if (exception instanceof MethodArgumentTypeMismatchException mismatch
+                && mismatch.getParameter().hasParameterAnnotation(RequestParam.class)) {
+            return response(invalidQueryParameter(mismatch.getName(), "Supply a valid value for this parameter."),
+                    headers);
+        }
         return response(invalidParameter(request), headers);
     }
 
@@ -53,6 +60,13 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
             HttpStatusCode status, WebRequest request) {
         if (exception.isForReturnValue()) {
             return super.handleHandlerMethodValidationException(exception, headers, status, request);
+        }
+        for (var result : exception.getValueResults()) {
+            RequestParam parameter = result.getMethodParameter().getParameterAnnotation(RequestParam.class);
+            if (parameter != null) {
+                String message = result.getResolvableErrors().getFirst().getDefaultMessage();
+                return response(invalidQueryParameter(parameter.name(), message), headers);
+            }
         }
         if (!exception.getValueResults().isEmpty()) {
             return response(invalidParameter(request), headers);
@@ -115,7 +129,7 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(FrameHistoryQuery.InvalidParameterException.class)
     ProblemDetail invalidHistoryParameter(FrameHistoryQuery.InvalidParameterException exception) {
-        return problem(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Invalid request parameter", exception.getMessage());
+        return invalidQueryParameter(exception.parameter(), exception.getMessage());
     }
 
     @ExceptionHandler(ImportFileTooLargeException.class)
@@ -219,6 +233,12 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
                 : "frame ID";
         return problem(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Invalid request parameter",
                 "The " + parameter + " must be a positive 64-bit integer.");
+    }
+
+    private static ProblemDetail invalidQueryParameter(String name, String message) {
+        ProblemDetail problem = problem(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Invalid query parameter", message);
+        problem.setProperty("errors", List.of(new FieldViolation(name, "INVALID_PARAMETER", message)));
+        return problem;
     }
 
     private static ProblemDetail importFileTooLarge() {

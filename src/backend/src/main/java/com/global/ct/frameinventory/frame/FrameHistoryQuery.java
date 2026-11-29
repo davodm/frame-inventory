@@ -6,21 +6,23 @@ import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
+import java.util.Set;
 import org.springframework.util.MultiValueMap;
 
 record FrameHistoryQuery(FrameChangeSource source, FrameStore.HistoryPosition before, int limit) {
 
     private static final int DEFAULT_LIMIT = 50;
-    private static final int MAX_LIMIT = 100;
+    static final int MAX_LIMIT = 100;
+    private static final Set<String> PARAMETER_NAMES = Set.of("source", "limit", "cursor");
     private static final int MAX_CURSOR_LENGTH = 256;
     private static final Instant EARLIEST_CHANGED_AT = Instant.parse("1000-01-01T00:00:00Z");
     private static final Instant LATEST_CHANGED_AT = Instant.parse("9999-12-31T23:59:59.999999Z");
 
-    static FrameHistoryQuery parse(long frameId, MultiValueMap<String, String> params) {
-        FrameChangeSource source = parseSource(singleValue(params, "source"));
-        int limit = parseLimit(singleValue(params, "limit"));
-        FrameStore.HistoryPosition before = parseCursor(frameId, source, singleValue(params, "cursor"));
-        return new FrameHistoryQuery(source, before, limit);
+    static FrameHistoryQuery parse(long frameId, String source, Integer limit, MultiValueMap<String, String> params) {
+        validateParameterShape(params);
+        FrameChangeSource filter = source == null ? null : FrameChangeSource.valueOf(source);
+        FrameStore.HistoryPosition before = parseCursor(frameId, filter, params.getFirst("cursor"));
+        return new FrameHistoryQuery(filter, before, limit == null ? DEFAULT_LIMIT : limit);
     }
 
     String cursorAfter(FrameChange change) {
@@ -28,42 +30,21 @@ record FrameHistoryQuery(FrameChangeSource source, FrameStore.HistoryPosition be
         return Base64.getUrlEncoder().withoutPadding().encodeToString(value.getBytes(UTF_8));
     }
 
-    private static String singleValue(MultiValueMap<String, String> params, String name) {
-        List<String> values = params.get(name);
-        if (values == null) {
-            return null;
+    private static void validateParameterShape(MultiValueMap<String, String> params) {
+        for (var entry : params.entrySet()) {
+            String name = entry.getKey();
+            if (!PARAMETER_NAMES.contains(name)) {
+                throw new InvalidParameterException("query", "History accepts only source, limit, and cursor.");
+            }
+            List<String> values = entry.getValue();
+            if (values.size() != 1 || values.getFirst().isBlank()) {
+                throw new InvalidParameterException(name, "Supply one nonblank " + name + " value.");
+            }
         }
-        if (values.size() != 1 || values.getFirst().isBlank()) {
-            throw new InvalidParameterException("Supply one nonblank " + name + " value.");
+        String limit = params.getFirst("limit");
+        if (limit != null && !limit.matches("[+-]?[0-9]+")) {
+            throw new InvalidParameterException("limit", "The limit must be a decimal integer.");
         }
-        return values.getFirst();
-    }
-
-    private static FrameChangeSource parseSource(String value) {
-        if (value == null) {
-            return null;
-        }
-        try {
-            return FrameChangeSource.valueOf(value);
-        } catch (IllegalArgumentException exception) {
-            throw new InvalidParameterException("The source must be UI or CSV_IMPORT.");
-        }
-    }
-
-    private static int parseLimit(String value) {
-        if (value == null) {
-            return DEFAULT_LIMIT;
-        }
-        int limit;
-        try {
-            limit = Integer.parseInt(value);
-        } catch (NumberFormatException exception) {
-            throw invalidLimit();
-        }
-        if (limit < 1 || limit > MAX_LIMIT) {
-            throw invalidLimit();
-        }
-        return limit;
     }
 
     private static FrameStore.HistoryPosition parseCursor(long frameId, FrameChangeSource source, String cursor) {
@@ -99,17 +80,20 @@ record FrameHistoryQuery(FrameChangeSource source, FrameStore.HistoryPosition be
         return "1|" + frameId + "|" + (source == null ? "ALL" : source.name()) + "|";
     }
 
-    private static InvalidParameterException invalidLimit() {
-        return new InvalidParameterException("The limit must be an integer from 1 through 100.");
-    }
-
     private static InvalidParameterException invalidCursor() {
-        return new InvalidParameterException("Use a nextCursor returned for this frame and source filter.");
+        return new InvalidParameterException("cursor", "Use a nextCursor returned for this frame and source filter.");
     }
 
     static final class InvalidParameterException extends RuntimeException {
-        InvalidParameterException(String message) {
+        private final String parameter;
+
+        InvalidParameterException(String parameter, String message) {
             super(message);
+            this.parameter = parameter;
+        }
+
+        String parameter() {
+            return parameter;
         }
     }
 }

@@ -2,6 +2,9 @@ package com.global.ct.frameinventory.frame;
 
 import com.global.ct.frameinventory.common.CurrentUser;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import java.net.URI;
 import org.springframework.http.HttpHeaders;
@@ -48,8 +51,14 @@ class FrameController {
     }
 
     @GetMapping("/{frameId}/history")
-    FrameHistoryResponse history(@PathVariable @Positive long frameId, @RequestParam MultiValueMap<String, String> params) {
-        var query = FrameHistoryQuery.parse(frameId, params);
+    FrameHistoryResponse history(
+            @PathVariable @Positive long frameId,
+            @RequestParam(name = "source", required = false)
+            @Pattern(regexp = "UI|CSV_IMPORT", message = "The source must be UI or CSV_IMPORT.") String source,
+            @RequestParam(name = "limit", required = false)
+            @Min(1) @Max(FrameHistoryQuery.MAX_LIMIT) Integer limit,
+            @RequestParam MultiValueMap<String, String> params) {
+        var query = FrameHistoryQuery.parse(frameId, source, limit, params);
         var changes = frames.history(frameId, query.source(), query.before(), query.limit() + 1);
         return FrameHistoryResponse.from(query, changes);
     }

@@ -125,19 +125,34 @@ class FrameHistoryApiIntegrationTest extends MariaDbIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"source,invalid", "source,''", "source,ui", "limit,0", "limit,101", "limit,x", "cursor,bad"})
+    @CsvSource({"source,invalid", "source,''", "source,ui", "limit,0", "limit,101", "limit,x",
+                "limit,0x10", "limit,''", "cursor,bad"})
     void rejectsInvalidHistoryQueries(String parameter, String value) throws Exception {
         mvc.perform(get("/api/frames/2300006004/history").param(parameter, value))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.errors[0].field").value(parameter));
     }
 
     @Test
     void rejectsRepeatedSourceValues() throws Exception {
         mvc.perform(get("/api/frames/2300006004/history").param("source", "UI", "CSV_IMPORT"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.errors[0].field").value("source"));
+    }
+
+    @Test
+    void rejectsAMisspelledSourceFilter() throws Exception {
+        long frameId = 2_300_006_005L;
+        save(frameId, 0, "Initial", FrameChangeType.CREATED, FrameChangeSource.UI, null,
+                new FieldChange("description", "Description", null, "Initial"));
+
+        mvc.perform(get("/api/frames/{frameId}/history", frameId).param("soruce", "CSV_IMPORT"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.errors[0].field").value("query"));
     }
 
     private Frame save(long frameId, long version, String description, FrameChangeType type, FrameChangeSource source,
