@@ -133,13 +133,28 @@ class JpaFrameStore implements FrameStore {
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public FrameImportResult importGroup(FrameImportGroup group) {
-        Map<Long, FrameImportCandidate> candidates = group.candidates().stream()
+        Map<Long, FrameImportCandidate> candidates = indexImportCandidates(group);
+        LockedImportFrames locked = lockAndLoadImportFrames(candidates);
+        Map<Long, Set<Long>> finalLinks = reconcileImportLinks(candidates, locked);
+        ImportChanges changes = planImportChanges(candidates, locked, finalLinks);
+
+        saveImportFrames(candidates, group.formatCodes(), locked, changes);
+        saveImportLinks(locked.entities(), locked.currentLinks(), finalLinks);
+        recordImportChanges(group, locked, changes);
+        return new FrameImportResult(changes.outcomes());
+    }
+
+    private static Map<Long, FrameImportCandidate> indexImportCandidates(FrameImportGroup group) {
+        return group.candidates().stream()
                 .sorted(java.util.Comparator.comparingLong(FrameImportCandidate::frameId))
                 .collect(Collectors.toMap(
                         FrameImportCandidate::frameId,
                         Function.identity(),
                         (first, ignored) -> first,
                         LinkedHashMap::new));
+    }
+
+    private LockedImportFrames lockAndLoadImportFrames(Map<Long, FrameImportCandidate> candidates) {
         Set<Long> candidateIds = candidates.keySet();
 
         // Keep managed frame state out of the persistence context until the rows are locked.
@@ -170,16 +185,20 @@ class JpaFrameStore implements FrameStore {
                 throw new FrameImportConflictException();
             }
         }
+        return new LockedImportFrames(relatedIds, changedAt, existingEntities, entities, currentLinks);
+    }
 
+    private static Map<Long, Set<Long>> reconcileImportLinks(
+            Map<Long, FrameImportCandidate> candidates, LockedImportFrames locked) {
         for (FrameImportCandidate candidate : candidates.values()) {
             for (long linkedId : candidate.linkedFrameIds()) {
-                if (!candidates.containsKey(linkedId) && !entities.containsKey(linkedId)) {
+                if (!candidates.containsKey(linkedId) && !locked.entities().containsKey(linkedId)) {
                     throw new FrameNotFoundException(linkedId);
                 }
             }
         }
 
-        Map<Long, Set<Long>> finalLinks = mutableLinks(currentLinks, relatedIds);
+        Map<Long, Set<Long>> finalLinks = mutableLinks(locked.currentLinks(), locked.relatedIds());
         for (FrameImportCandidate candidate : candidates.values()) {
             long frameId = candidate.frameId();
             Set<Long> previous = new HashSet<>(finalLinks.getOrDefault(frameId, Set.of()));
@@ -192,8 +211,14 @@ class JpaFrameStore implements FrameStore {
                 finalLinks.computeIfAbsent(peerId, ignored -> new HashSet<>()).add(frameId);
             }
         }
+        return finalLinks;
+    }
 
-        Map<Long, Frame> currentFrames = existingEntities.stream()
+    private ImportChanges planImportChanges(
+            Map<Long, FrameImportCandidate> candidates, LockedImportFrames locked, Map<Long, Set<Long>> finalLinks) {
+        Map<Long, Set<Long>> currentLinks = locked.currentLinks();
+        Instant changedAt = locked.changedAt();
+        Map<Long, Frame> currentFrames = locked.existingEntities().stream()
                 .collect(Collectors.toMap(
                         FrameEntity::getFrameId,
                         entity -> mapper.toDomain(
@@ -236,7 +261,16 @@ class JpaFrameStore implements FrameStore {
                         .fieldChanges());
             }
         }
+        return new ImportChanges(desiredFrames, changesByFrameId, outcomes, newlyCreatedIds);
+    }
 
+    private void saveImportFrames(
+            Map<Long, FrameImportCandidate> candidates, Set<String> formatCodes,
+            LockedImportFrames locked, ImportChanges changes) {
+        Map<Long, FrameEntity> entities = locked.entities();
+        Instant changedAt = locked.changedAt();
+        Map<Long, Frame> desiredFrames = changes.desiredFrames();
+        Map<Long, List<FieldChange>> changesByFrameId = changes.changesByFrameId();
         List<FrameEntity> changedEntities = new ArrayList<>();
         for (long frameId : new TreeSet<>(changesByFrameId.keySet())) {
             Frame desired = desiredFrames.get(frameId);
@@ -249,7 +283,7 @@ class JpaFrameStore implements FrameStore {
             }
             if (candidates.containsKey(frameId)) {
                 FormatDefinitionEntity definition = importFormatReference(desired.format().formatCode(),
-                        group.formatCodes());
+                        formatCodes);
                 Instant previousUpdate = creating ? null : entity.getUpdatedAt();
                 mapper.apply(desired, entity, definition);
                 if (!creating) {
@@ -261,7 +295,10 @@ class JpaFrameStore implements FrameStore {
             changedEntities.add(entity);
         }
         frameRepository.saveAllAndFlush(changedEntities);
+    }
 
+    private void saveImportLinks(
+            Map<Long, FrameEntity> entities, Map<Long, Set<Long>> currentLinks, Map<Long, Set<Long>> finalLinks) {
         Set<BusinessLinkPair> currentPairs = linkPairs(currentLinks);
         Set<BusinessLinkPair> desiredPairs = linkPairs(finalLinks);
         Set<BusinessLinkPair> removed = new HashSet<>(currentPairs);
@@ -281,7 +318,13 @@ class JpaFrameStore implements FrameStore {
                     .toList());
             linkRepository.flush();
         }
+    }
 
+    private void recordImportChanges(FrameImportGroup group, LockedImportFrames locked, ImportChanges changes) {
+        Map<Long, FrameEntity> entities = locked.entities();
+        Instant changedAt = locked.changedAt();
+        Map<Long, List<FieldChange>> changesByFrameId = changes.changesByFrameId();
+        Set<Long> newlyCreatedIds = changes.newlyCreatedIds();
         List<FrameChangeEntity> history = new ArrayList<>();
         for (long frameId : new TreeSet<>(changesByFrameId.keySet())) {
             FrameChangeDraft change = new FrameChangeDraft(
@@ -294,7 +337,21 @@ class JpaFrameStore implements FrameStore {
                     entities.get(frameId), change.type(), change, changedAt, change.fieldChanges()));
         }
         recordChanges(history);
-        return new FrameImportResult(outcomes);
+    }
+
+    private record LockedImportFrames(
+            Set<Long> relatedIds,
+            Instant changedAt,
+            List<FrameEntity> existingEntities,
+            Map<Long, FrameEntity> entities,
+            Map<Long, Set<Long>> currentLinks) {
+    }
+
+    private record ImportChanges(
+            Map<Long, Frame> desiredFrames,
+            Map<Long, List<FieldChange>> changesByFrameId,
+            Map<Long, FrameImportOutcome> outcomes,
+            Set<Long> newlyCreatedIds) {
     }
 
     private void recordChanges(List<FrameChangeEntity> history) {
