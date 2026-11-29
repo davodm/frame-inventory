@@ -16,6 +16,24 @@ This inventory maps 116 backend and 36 frontend test definitions to the [Testing
 | Logs and correlation | Unexpected API exceptions and invalid CSV issues had sanitisation tests. The app generated individual failure references. nginx logged search terms from request URLs and Referer headers. | Verify matching HTTP IDs and worker MDC, ECS summaries without filenames or CSV values, and committed Frame Change events without field values. The nginx format omits query strings and Referer headers. |
 | Compose smoke | The script waited for database readiness, uploaded the supplied CSV via nginx, and read an imported frame. | Added checks for the expected import counts, search visibility, and creating and editing a draft with a matching Frame Change. |
 
+## Live HTTP error audit
+
+Verified on 2026-11-29 through nginx on a disposable Compose stack. Each response used `application/problem+json` with `type`, `title`, `status`, `detail`, `instance`, `code`, and `traceId`. The response's `X-Request-ID` matched `traceId` exactly. The bodies contained no stack traces, SQL, or implementation class names.
+
+| HTTP status | Trigger | Problem code |
+| --- | --- | --- |
+| 400 | Malformed JSON in frame creation | `MALFORMED_REQUEST` |
+| 404 | Read an absent frame | `FRAME_NOT_FOUND` |
+| 412 | Edit a frame using the validator from before a committed edit | `FRAME_VERSION_CONFLICT` |
+| 428 | Edit a frame with no `If-Match` header | `PRECONDITION_REQUIRED` |
+| 413 | Upload a CSV over Spring's 10 MiB file limit | `IMPORT_FILE_TOO_LARGE` |
+| 413 | Send a multipart request over nginx's 11 MiB body limit | `REQUEST_TOO_LARGE` |
+| 422 | Upload a CSV header missing `frame_id` | `CSV_HEADER_INVALID`, with a `MISSING_HEADER` field error |
+| 503 | Search with OpenSearch stopped | `SEARCH_UNAVAILABLE` |
+| 500 | Read an existing frame with MariaDB stopped | `INTERNAL_ERROR` |
+
+The nginx rejection originally returned HTML without a request ID. The rerun verified its Problem Detail with a valid supplied ID and with a generated ID when the header was absent or invalid. The response contained the API path and omitted the query string. The MariaDB outage returned the generic `500` after about 30 seconds. A normal frame read succeeded after MariaDB restarted.
+
 ## Backend
 
 ### ApplicationTests
