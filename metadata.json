@@ -1,0 +1,63 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8MRVSF8E1WJVFMZ6JZBTA0E",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/backend/.gradle/8.13/checksums/checksums.lock",
+    "src/backend/.gradle/8.13/checksums/md5-checksums.bin",
+    "src/backend/.gradle/8.13/checksums/sha1-checksums.bin",
+    "src/backend/.gradle/8.13/executionHistory/executionHistory.bin",
+    "src/backend/.gradle/8.13/executionHistory/executionHistory.lock",
+    "src/backend/.gradle/8.13/fileChanges/last-build.bin",
+    "src/backend/.gradle/8.13/fileHashes/fileHashes.bin",
+    "src/backend/.gradle/8.13/fileHashes/fileHashes.lock",
+    "src/backend/.gradle/8.13/fileHashes/resourceHashesCache.bin",
+    "src/backend/.gradle/8.13/gc.properties",
+    "src/backend/.gradle/buildOutputCleanup/buildOutputCleanup.lock",
+    "src/backend/.gradle/buildOutputCleanup/cache.properties",
+    "src/backend/.gradle/buildOutputCleanup/outputFiles.bin",
+    "src/backend/.gradle/file-system.probe",
+    "src/backend/.gradle/vcs-1/gc.properties",
+    "src/backend/build/classes/java/main/com/global/ct/frameinventory/Application.class",
+    "src/backend/build/classes/java/main/com/global/ct/frameinventory/HealthController.class",
+    "src/backend/build/classes/java/test/com/global/ct/frameinventory/ApplicationTests.class",
+    "src/backend/build/reports/tests/test/classes/com.global.ct.frameinventory.ApplicationTests.html",
+    "src/backend/build/reports/tests/test/css/base-style.css",
+    "src/backend/build/reports/tests/test/css/style.css",
+    "src/backend/build/reports/tests/test/index.html",
+    "src/backend/build/reports/tests/test/js/report.js",
+    "src/backend/build/reports/tests/test/packages/com.global.ct.frameinventory.html",
+    "src/backend/build/resources/main/application.yml",
+    "src/backend/build/test-results/test/TEST-com.global.ct.frameinventory.ApplicationTests.xml",
+    "src/backend/build/test-results/test/binary/output.bin",
+    "src/backend/build/test-results/test/binary/output.bin.idx",
+    "src/backend/build/test-results/test/binary/results.bin",
+    "src/backend/build/tmp/compileJava/previous-compilation-data.bin",
+    "src/backend/build/tmp/compileTestJava/previous-compilation-data.bin"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "redaction": {
+    "replacements": 3,
+    "layers": {
+      "betterleaks": 2,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 1,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
