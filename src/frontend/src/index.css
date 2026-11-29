@@ -1,8 +1,138 @@
-:root {
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
-  color-scheme: light dark;
-}
-
 body {
   margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary-main);
+  outline-offset: 2px;
+}
+
+.rail a.nav:focus-visible {
+  outline-color: var(--primary-light);
+}
+
+.brand .mark svg {
+  width: 18px;
+  height: 18px;
+}
+
+.topbar {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.topbar .crumbs {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.acting-user {
+  position: relative;
+  margin-inline-start: auto;
+}
+
+.topbar .user-name {
+  text-align: start;
+}
+
+.topbar .user-name span {
+  display: block;
+}
+
+.topbar .user .who {
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.acting-user-form {
+  position: absolute;
+  inset-block-start: calc(100% + var(--sp-1));
+  inset-inline-end: 0;
+  width: min(18rem, calc(100vw - var(--sp-4)));
+  padding: var(--sp-2);
+  box-shadow: var(--elev-medium);
+}
+
+.acting-user-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-1);
+  margin-block-start: var(--sp-2);
+}
+
+.page-head .row,
+.page-head .actions {
+  flex-wrap: wrap;
+}
+
+.page-head h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-head .row:last-child {
+  padding-block-end: var(--sp-3);
+}
+
+.page-body {
+  padding: var(--sp-3);
+}
+
+.page-body .empty,
+.kv dd {
+  margin: 0;
+}
+
+.timeline {
+  list-style: none;
+}
+
+.kv .k,
+.diff-row .field-name {
+  text-transform: none;
+}
+
+@media (max-width: 40rem) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
+    grid-template-areas: "brand" "topbar" "rail" "content";
+  }
+
+  .brand,
+  .topbar {
+    min-height: var(--sp-7);
+    padding-inline: var(--sp-2);
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    padding-block: var(--sp-1);
+  }
+
+  .rail {
+    flex-direction: row;
+    gap: var(--sp-1);
+    padding: var(--sp-1);
+  }
+
+  .page-head,
+  .page-body {
+    padding-inline: var(--sp-2);
+  }
+
+  .page-head .actions {
+    margin-inline-start: 0;
+  }
+
+  .diff-row {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    overflow-wrap: anywhere;
+  }
+
+  .diff-row .field-name {
+    grid-column: 1 / -1;
+  }
 }
