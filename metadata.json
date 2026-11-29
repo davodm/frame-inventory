@@ -3,10 +3,40 @@
   "checkpoint_id": "01M8KFVTCV1Z070H584THTY39Y",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 1,
+  "checkpoints_count": 2,
   "files_touched": [
+    "src/backend/src/main/java/com/global/ct/frameinventory/common/MutationActor.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/ApiProblemAdvice.java",
     "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameController.java",
-    "src/backend/src/main/resources/application.yml"
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/CsvFrameReader.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportConfiguration.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportController.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportFileStorage.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportFileTooLargeException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportGroupTransaction.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportIssue.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportIssueSeverity.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJob.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJobNotFoundException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJobRunner.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJobStatus.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJobStore.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportQueueFullException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportRecovery.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportResponse.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportSubmissionService.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportTaskQueue.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/InvalidImportFileNameException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/persistence/ImportJobEntity.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/persistence/ImportJobJpaRepository.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/persistence/JpaImportJobStore.java",
+    "src/backend/src/main/resources/application.yml",
+    "src/backend/src/main/resources/db/migration/V3__expand_import_jobs.sql",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameImportGroupIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportApiIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportFileStorageTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportJobStoreIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportTaskQueueTest.java"
   ],
   "sessions": [
     {
@@ -15,8 +45,22 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": ""
     }
   ],
+  "token_usage": {
+    "input_tokens": 2833,
+    "cache_creation_tokens": 155138,
+    "cache_read_tokens": 9724756,
+    "output_tokens": 51135,
+    "api_call_count": 86
+  },
   "redaction": {
     "replacements": 5,
     "layers": {

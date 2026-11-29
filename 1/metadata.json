@@ -1,0 +1,80 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8KFVTCV1Z070H584THTY39Y",
+  "session_id": "01a22520-3a3c-70c2-a89f-abbe6a57a3c3",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T11:08:25.017407Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/backend/src/main/java/com/global/ct/frameinventory/common/MutationActor.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/ApiProblemAdvice.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameController.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/CsvFrameReader.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportConfiguration.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportController.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportFileStorage.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportFileTooLargeException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportGroupTransaction.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportIssue.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportIssueSeverity.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJob.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJobNotFoundException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJobRunner.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJobStatus.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJobStore.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportQueueFullException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportRecovery.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportResponse.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportSubmissionService.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportTaskQueue.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/InvalidImportFileNameException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/persistence/ImportJobEntity.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/persistence/ImportJobJpaRepository.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/persistence/JpaImportJobStore.java",
+    "src/backend/src/main/resources/application.yml",
+    "src/backend/src/main/resources/db/migration/V3__expand_import_jobs.sql",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameImportGroupIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportApiIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportFileStorageTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportJobStoreIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportTaskQueueTest.java"
+  ],
+  "agent": "Codex",
+  "model": "gpt-5.6-sol",
+  "turn_id": "c45f509084e0",
+  "checkpoint_transcript_start": 678,
+  "transcript_lines_at_start": 678,
+  "compact_transcript_start": 97,
+  "token_usage": {
+    "input_tokens": 2833,
+    "cache_creation_tokens": 155138,
+    "cache_read_tokens": 9724756,
+    "output_tokens": 51135,
+    "api_call_count": 86
+  },
+  "session_token_usage": {
+    "input_tokens": 3291,
+    "cache_creation_tokens": 488232,
+    "cache_read_tokens": 21574392,
+    "output_tokens": 150151,
+    "api_call_count": 178
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 5
+  }
+}
