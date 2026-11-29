@@ -1,0 +1,18 @@
+this is an excercise and we are in the middle of building it.
+
+before building the frontend, compare options and recommend, based on [INSTRUCTIONS.md](INSTRUCTIONS.md) and [README.md](design-system/README.md)&#x20;
+
+
+
+1. prototype Direction A vs Direction B
+2. the prototype’s 5-step New frame wizard vs one sectioned form shshared by add and edit
+3. which prototype features to leave out given the brief (map view, master data screens, external-ID editing, saved searches)
+4. data fetching (TanStack Query vs plain fetch and component state)
+5. form handling (controlled inputs vs a form library) and where validation lives
+6. how the acting user is chosen without authentication.
+
+No code.
+
+---
+
+right then add a decision to [DECISIONS.md](docs/DECISIONS.md)  as "Frontend approach and scope"  the same format as the existing entries based on the exploration above and decisions we've made and then commit it
