@@ -40,8 +40,8 @@ Identity rules:
 
 Data rules:
 
-- Store geographic location as a MariaDB `POINT` using longitude as X and latitude as Y. The CSV's latitude-first `POINT` text is reordered during import.
-- Map CSV `created_date` and `modified_date` to frame `created_at` and `updated_at`, interpreting the source values as `Europe/London` local time and storing UTC.
+- Store geographic location as a MariaDB `POINT` using longitude as X and latitude as Y. CSV import builds the point from the scalar `longitude` and `latitude` columns and ignores the duplicated latitude-first `location` text.
+- On CSV insert, map `created_date` and `modified_date` to frame `created_at` and `updated_at`, interpreting the source values as `Europe/London` local time and storing UTC. On CSV update, preserve `created_at` and set `updated_at` to the commit time so application time never moves backwards.
 - `site_no` is text because the source contains alphanumeric and zero-padded values. `inventory_site_no` is numeric. `panel_number` is `VARCHAR(4)` so current zero-padding is preserved with room to grow.
 - `illumination_type_id` remains the numeric code `1`, `2`, or `3`; do not invent labels that the source does not define.
 - Retain nullable `production_rate_card` as a decimal monetary value for future use.
@@ -74,11 +74,11 @@ The rejected alternative was a root `FrameEntity` with shared-primary-key `@OneT
 
 - Persist drafts with nullable business attributes. Identity, status, timestamps, version, and the three structural secondary rows remain required; completeness is enforced when a later workflow moves a frame out of draft.
 - Store frame history as one immutable `frame_change` event with a JSON array of field-level before/after values. Query history by frame and time rather than by individual changed field.
-- Expose one datastore-neutral `FrameStore` write operation that saves a frame and appends its history event in the same transaction.
+- Expose datastore-neutral `FrameStore` write operations that save a frame, or an atomic connected set of linked frames, and append every resulting history event in the same transaction.
 - Store coordinates in a nullable `POINT`. Do not create a spatial index until coordinates become required, because MariaDB spatial indexes require a non-null column.
 - Map the legacy `station` or `airport` value into one nullable `site_name`, preferring `station` when both are present. Keep the address separate.
 - Seed the nine format-to-size-group definitions found in the supplied CSV through Flyway.
-- Record import jobs with `PENDING`, `RUNNING`, `SUCCEEDED`, or `FAILED` lifecycle state, timestamps, row counts, and a summary. Do not store uploaded CSV rows.
+- Record import jobs with `PENDING`, `RUNNING`, `SUCCEEDED`, `COMPLETED_WITH_ERRORS`, or `FAILED` lifecycle state, timestamps, the submission actor, outcome counts, a summary, and a capped JSON issue list. Do not store uploaded CSV rows in MariaDB; retain an upload only as a temporary file while its job can run.
 
 ### 2026-11-28 — Search architecture
 
@@ -167,6 +167,30 @@ Search accepts bounded free text, repeatable enum and exact-value filters, schoo
 Check the caller's version under a MariaDB row lock before reconciling External References or writing any part of the aggregate. Hibernate can insert a new reference before updating the versioned frame row. The early lock lets a competing editor see the committed version and receive `412 Precondition Failed`.
 
 Adding or removing a symmetric frame link changes both frames. Lock affected existing rows in ascending business ID order and apply the link delta in the same transaction as their versions and Frame Changes. Each affected existing frame advances once per write, even when several links change. A new frame starts at version 0 and records its initial links in its creation event. An existing peer receives an update event with the same source, actor, change time and Import Job association. Both frames' tags follow their versions, and the HTTP edit request continues to preserve links.
+
+### 2026-11-29 — CSV import
+
+**Status:** Accepted
+
+`POST /api/imports` accepts one UTF-8 CSV file and requires the mutation attribution header established by the API conventions. Reject a request larger than 10 MiB with `413 Content Too Large` before creating an Import Job. Validate the header before creating a job and return `422 Unprocessable Content` for a missing required mapped header or an unknown, duplicate, or blank header. Header order is irrelevant.
+
+The required mapped headers are `frame_id`, `type_classic_digital`, `format`, `environment`, `created_date`, `modified_date`, `postcode`, `site_no`, `inventory_site_no`, `address`, `region`, `country_code`, `town`, `illumination_type_id`, `number_of_slots`, `status`, `status_reason`, `longitude`, `latitude`, `distance_to_closest_school`, `panel_number`, `station`, `size_code`, `impact_weight`, `production_rate_card`, `airport`, `price_entity_id`, `broadsign_display_unit_id`, `broadsign_frame_id`, `broadsign_domain_id`, `linked_frame_ids`, `aspect_ratio_code`, `pixel_height`, `pixel_width`, `t_size`, `premium`, and `pricing_grade`. Accept but do not require or persist the known legacy headers `location`, `postcode_area`, `postcode_district`, `postcode_sector`, `postcode_unit`, `size_group_code`, `location_id`, and `production_rate_card_legacy`.
+
+After header validation, copy the upload to a service-owned temporary file with a generated name, persist the Import Job and submission actor, and return `202 Accepted` with `Location: /api/imports/{jobId}` and the pending job representation. One in-process worker runs jobs serially. Delete the temporary file in a `finally` path after the job reaches a terminal state. At application startup, mark jobs left `PENDING` or `RUNNING` by an earlier process as `FAILED`, then remove files left in the service-owned import temporary directory. This deliberately chooses simple restart recovery rather than resumable imports.
+
+Match rows only by the immutable `frame_id`. A row with a new ID at or above `3000000000` is invalid because that range is reserved for application allocation; an existing frame in that range may still be updated by an import. Detect duplicate IDs across the complete file before writing and mark every occurrence invalid, including identical duplicates.
+
+The CSV is authoritative for every mapped business field, including `status` and `status_reason`. Apply the same field and cross-field validation used by the frame API, including the status-reason rule. Both coordinate scalars blank produce null coordinates, exactly one blank is invalid, and a supplied pair must be in range. The ignored `location` column is neither a fallback nor an integrity check.
+
+For a valid new row, preserve its ID and use its source dates as the initial timestamps. For a valid changed row, preserve `created_at` and set `updated_at` to the commit time. A valid row whose mapped business state is already equal is unchanged: do not write it or alter its version, timestamps, or history. An invalid row makes no change. Import processing is partially successful: independent valid import units commit even when other rows are invalid. An unexpected job failure does not roll back units already committed.
+
+Treat `linked_frame_ids` as a comma-separated desired link set. Remove the row's own ID, because the legacy extract includes self-references. Every remaining peer must already exist or be a valid unique row in the same upload. When both endpoints occur in the upload, their non-self link declarations must agree; conflicting endpoints are invalid. Because `frame_link` has foreign keys to both endpoints and a new frame's creation event includes its initial links, do not transact linked new rows independently. Build the link graph after validation and commit each connected component through `FrameStore` as one import unit; an unlinked row is a one-frame unit. Lock existing members in ascending frame ID order. Each changed frame receives at most one version advance and one Frame Change for that unit.
+
+Every created or updated frame and all affected link peers are saved through `FrameStore` in the same transaction as their immutable Frame Changes. Import changes use source `CSV_IMPORT`, the actor captured at submission, the Import Job ID, and the commit time as `changed_at`; source `modified_date` is not history time. Created frames record their initial values and updated frames record field-level before and after values. Unchanged and invalid rows have no history. Routing all mutations through this boundary preserves the seam needed by the later search-synchronization design, but does not select or implement that mechanism.
+
+A completed report contains job status and timestamps; total, created, updated, unchanged, invalid, and warning counts; a summary; at most 100 safe structured issues; and an `issuesTruncated` flag. Each issue contains its CSV row number, parsed frame ID when available, severity, stable code, optional field, and message, but never the full row. Use `SUCCEEDED` when processing completes without invalid rows, `COMPLETED_WITH_ERRORS` when processing completes with invalid rows, and `FAILED` for an interrupted or unexpected job-level failure. Warnings alone do not prevent `SUCCEEDED`.
+
+Represent this with a new Flyway migration rather than editing the original schema migration. The migration widens `import_job.status` and replaces its check constraint to allow `COMPLETED_WITH_ERRORS`; adds the captured `actor`; replaces the coarse succeeded/failed counters with unsigned `created_rows`, `updated_rows`, `unchanged_rows`, `invalid_rows`, and `warning_count` columns while retaining `total_rows`; and adds the capped `issues` JSON value plus a non-null `issues_truncated` flag. Retain the existing job timestamps, summary, and optimistic version. The import endpoint does not yet exist, so the superseded counters contain no feature data that needs semantic conversion.
 
 ## AI review log
 
