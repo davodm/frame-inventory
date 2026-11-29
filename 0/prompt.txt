@@ -1,0 +1,6 @@
+let's do the last test from clean:
+write scripts/smoke.sh: wait for backend health, upload data/inventory_frame.csv through http\://localhost:3000/api/imports, fetch frame 1234604983, and exit non-zero on any failure. Then run `docker compose down -v`, docker compose up --build -d, and the smoke script. then show me the output and also verify it yourself.
+
+---
+
+approve it, stop and make changes as you want
