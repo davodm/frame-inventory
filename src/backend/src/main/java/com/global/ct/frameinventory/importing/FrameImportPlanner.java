@@ -26,29 +26,24 @@ public final class FrameImportPlanner {
                         (first, ignored) -> first,
                         LinkedHashMap::new));
         DisjointSets sets = new DisjointSets(rows.keySet());
+        Map<Long, Long> groupMemberByTouchedFrame = new HashMap<>();
         for (CsvFrameReader.LinkGroup group : file.linkGroups()) {
             Long first = group.frameIds().stream().filter(rows::containsKey).findFirst().orElse(null);
             if (first != null) {
-                group.frameIds().stream().filter(rows::containsKey).forEach(id -> sets.union(first, id));
-            }
-        }
-        for (Frame current : currentFrames) {
-            if (!rows.containsKey(current.frameId())) {
-                continue;
-            }
-            for (long linkedId : current.linkedFrameIds()) {
-                if (rows.containsKey(linkedId)) {
-                    sets.union(current.frameId(), linkedId);
+                for (long frameId : group.frameIds()) {
+                    groupMemberByTouchedFrame.put(frameId, first);
+                    if (rows.containsKey(frameId)) {
+                        sets.union(first, frameId);
+                    }
                 }
             }
         }
-        Map<Long, Long> firstImportedFrameByPeer = new HashMap<>();
         for (Frame current : currentFrames) {
             if (!rows.containsKey(current.frameId())) {
                 continue;
             }
             for (long linkedId : current.linkedFrameIds()) {
-                Long first = firstImportedFrameByPeer.putIfAbsent(linkedId, current.frameId());
+                Long first = groupMemberByTouchedFrame.putIfAbsent(linkedId, current.frameId());
                 if (first != null) {
                     sets.union(first, current.frameId());
                 }

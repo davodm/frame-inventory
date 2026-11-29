@@ -234,6 +234,39 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
     }
 
     @Test
+    void movesALinkThroughAnOmittedPeerInOneFrameChange() throws Exception {
+        long fromId = 2_200_008_001L;
+        long toId = 2_200_008_002L;
+        long peerId = 2_200_008_003L;
+        String[] rows = fixture().lines().toArray(String[]::new);
+        String from = rows[1].replace("1234925700", Long.toString(fromId));
+        String to = rows[2].replace("2000110255", Long.toString(toId));
+        String peer = rows[2].replace("2000110255", Long.toString(peerId));
+        String initial = String.join("\n", rows[0],
+                from.replace(",5123637,,", ",5123637," + peerId + ","), to,
+                peer.replace(",5123640,,", ",5123640," + fromId + ","));
+        long initialId = jobId(submit(initial, "before-link-move.csv")
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
+        assertThat(awaitTerminal(initialId).status()).isEqualTo(ImportJobStatus.SUCCEEDED);
+
+        String csv = String.join("\n", rows[0], from, to.replace(",5123640,,", ",5123640," + peerId + ","));
+        long id = jobId(submit(csv, "move-link.csv")
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
+        var report = awaitTerminal(id);
+
+        assertThat(report.status()).isEqualTo(ImportJobStatus.SUCCEEDED);
+        assertThat(report.updatedRows()).isEqualTo(2);
+        mvc.perform(get("/api/frames/{frameId}", peerId))
+                .andExpect(jsonPath("$.linkedFrameIds[0]").value(toId))
+                .andExpect(jsonPath("$.version").value(1));
+        mvc.perform(get("/api/frames/{frameId}/history", peerId))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].importJobId").value(id))
+                .andExpect(jsonPath("$.items[0].fieldChanges[*].field", org.hamcrest.Matchers.contains(
+                        "linkedFrameIds." + fromId, "linkedFrameIds." + toId)));
+    }
+
+    @Test
     void capsTheStructuredIssueListWithoutChangingTheInvalidRowCount() throws Exception {
         String[] lines = fixture().lines().toArray(String[]::new);
         StringBuilder csv = new StringBuilder(lines[0]).append('\n');
