@@ -51,6 +51,9 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
     private ImportJobStore jobs;
 
     @Autowired
+    private ImportJobRunner runner;
+
+    @Autowired
     private ImportGroupTransaction transactions;
 
     @Autowired
@@ -89,6 +92,7 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
         assertThat(completed.invalidRows()).isEqualTo(1);
         assertThat(completed.issues()).containsExactly(issue);
         assertThat(completed.issuesTruncated()).isTrue();
+        assertThat(jobs.failIfUnfinished(completed.id(), requestedAt.plusSeconds(3), "Late failure")).isEmpty();
         assertThat(jobs.find(running.id())).contains(completed);
     }
 
@@ -121,6 +125,46 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
         });
         assertThat(staged).doesNotExist();
         assertThat(unrelated).exists();
+    }
+
+    @Test
+    void recoversAnAbandonedRunningJobAfterItsFailureUpdateIsRejected(@TempDir Path tempDirectory) throws Exception {
+        Path staged = Files.writeString(tempDirectory.resolve("unreadable-import.csv"), "no CSV header");
+        Instant now = Instant.now();
+        ImportJob abandoned = jobs.createPending("abandoned.csv", "operator", now);
+        ImportJob active = jobs.createPending("active.csv", "operator", now);
+        jobs.markRunning(active.id(), now);
+        jdbc.execute("""
+                CREATE TRIGGER test_block_abandoned_import_failure BEFORE UPDATE ON import_job FOR EACH ROW
+                BEGIN
+                    IF NEW.id = %d AND NEW.status = 'FAILED' THEN
+                        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Test failure update unavailable';
+                    END IF;
+                END
+                """.formatted(abandoned.id()));
+        boolean retained;
+        try {
+            runner.run(abandoned.id(), staged);
+            assertThat(jobs.find(abandoned.id()).orElseThrow().status()).isEqualTo(ImportJobStatus.RUNNING);
+            retained = Files.exists(staged);
+        } finally {
+            jdbc.execute("DROP TRIGGER test_block_abandoned_import_failure");
+        }
+
+        try {
+            await().atMost(Duration.ofSeconds(10)).untilAsserted(() -> {
+                assertThat(jobs.find(abandoned.id())).hasValueSatisfying(done -> {
+                    assertThat(done.status()).isEqualTo(ImportJobStatus.FAILED);
+                    assertThat(done.completedAt()).isNotNull();
+                    assertThat(done.summary()).startsWith("Import failed unexpectedly. Reference:");
+                });
+                assertThat(staged).doesNotExist();
+            });
+            assertThat(retained).isTrue();
+            assertThat(jobs.find(active.id()).orElseThrow().status()).isEqualTo(ImportJobStatus.RUNNING);
+        } finally {
+            jobs.complete(active.id(), ImportJobStatus.SUCCEEDED, Instant.now(), "Import complete.");
+        }
     }
 
     @Test

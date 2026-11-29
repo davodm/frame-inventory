@@ -76,7 +76,7 @@ class ImportSubmissionService {
 
     private void failUnsubmittedJob(long jobId) {
         try {
-            jobs.fail(jobId, clock.instant(), "Import could not be queued for processing.");
+            jobs.failIfUnfinished(jobId, clock.instant(), "Import could not be queued for processing.");
         } catch (RuntimeException exception) {
             LOGGER.error("Import Job {} could not be moved out of PENDING after queue failure: {}",
                     jobId, exception.getClass().getName());

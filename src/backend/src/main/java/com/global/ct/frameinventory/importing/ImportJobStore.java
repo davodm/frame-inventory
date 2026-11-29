@@ -25,7 +25,7 @@ public interface ImportJobStore {
 
     ImportJob complete(long jobId, ImportJobStatus status, Instant completedAt, String summary);
 
-    ImportJob fail(long jobId, Instant completedAt, String summary);
+    Optional<ImportJob> failIfUnfinished(long jobId, Instant completedAt, String summary);
 
     int failInterrupted(Instant completedAt, String summary);
 }

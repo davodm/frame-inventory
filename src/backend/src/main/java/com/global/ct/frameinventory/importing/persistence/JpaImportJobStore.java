@@ -93,13 +93,14 @@ class JpaImportJobStore implements ImportJobStore {
 
     @Override
     @Transactional
-    public ImportJob fail(long jobId, Instant completedAt, String summary) {
-        ImportJobEntity job = locked(jobId);
-        if (job.getStatus() != ImportJobStatus.PENDING && job.getStatus() != ImportJobStatus.RUNNING) {
-            throw new IllegalStateException("Only an unfinished Import Job may fail");
-        }
-        fail(job, completedAt, summary);
-        return toDomain(jobs.saveAndFlush(job));
+    public Optional<ImportJob> failIfUnfinished(long jobId, Instant completedAt, String summary) {
+        return jobs.findLockedById(jobId)
+                .filter(job -> job.getStatus() == ImportJobStatus.PENDING
+                        || job.getStatus() == ImportJobStatus.RUNNING)
+                .map(job -> {
+                    fail(job, completedAt, summary);
+                    return toDomain(jobs.saveAndFlush(job));
+                });
     }
 
     @Override

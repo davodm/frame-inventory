@@ -1,6 +1,5 @@
 package com.global.ct.frameinventory.importing;
 
-import com.global.ct.frameinventory.common.RequestCorrelationFilter;
 import com.global.ct.frameinventory.frame.Frame;
 import com.global.ct.frameinventory.frame.FrameImportCandidate;
 import com.global.ct.frameinventory.frame.FrameImportConflictException;
@@ -15,18 +14,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
-import java.util.Objects;
-import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
 
 @Service
 class ImportJobRunner {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(ImportJobRunner.class);
     private static final int ISSUE_LIMIT = 100;
     private static final int LOOKUP_BATCH_SIZE = 500;
     private static final int MAX_GROUP_ATTEMPTS = 3;
@@ -35,25 +28,22 @@ class ImportJobRunner {
     private final CsvFrameReader reader;
     private final FrameStore frames;
     private final ImportGroupTransaction transactions;
-    private final ImportFileStorage files;
     private final Clock clock;
-    private final ImportMetrics metrics;
+    private final ImportJobCompletion completion;
 
     ImportJobRunner(
             ImportJobStore jobs,
             CsvFrameReader reader,
             FrameStore frames,
             ImportGroupTransaction transactions,
-            ImportFileStorage files,
             Clock clock,
-            ImportMetrics metrics) {
+            ImportJobCompletion completion) {
         this.jobs = jobs;
         this.reader = reader;
         this.frames = frames;
         this.transactions = transactions;
-        this.files = files;
         this.clock = clock;
-        this.metrics = metrics;
+        this.completion = completion;
     }
 
     void run(long jobId, Path file) {
@@ -106,29 +96,10 @@ class ImportJobRunner {
                     : ImportJobStatus.COMPLETED_WITH_ERRORS;
             completed = jobs.complete(jobId, status, clock.instant(), summary(counted));
         } catch (IOException | RuntimeException exception) {
-            completed = failSafely(jobId, exception).orElse(null);
-        } finally {
-            files.delete(file);
+            completion.fail(jobId, file, Duration.ofNanos(System.nanoTime() - started), exception);
+            return;
         }
-        Duration elapsed = Duration.ofNanos(System.nanoTime() - started);
-        metrics.recordDuration(elapsed);
-        if (completed != null) {
-            metrics.recordRows(completed);
-            logFinished(completed, elapsed);
-        }
-    }
-
-    private static void logFinished(ImportJob job, Duration duration) {
-        LOGGER.atInfo()
-                .addKeyValue("status", job.status().name())
-                .addKeyValue("durationMs", duration.toMillis())
-                .addKeyValue("totalRows", job.totalRows())
-                .addKeyValue("createdRows", job.createdRows())
-                .addKeyValue("updatedRows", job.updatedRows())
-                .addKeyValue("unchangedRows", job.unchangedRows())
-                .addKeyValue("invalidRows", job.invalidRows())
-                .addKeyValue("warningCount", job.warningCount())
-                .log("Import job finished");
+        completion.finish(completed, file, Duration.ofNanos(System.nanoTime() - started));
     }
 
     private List<Frame> findCurrentFrames(List<CsvFrameReader.ValidRow> rows) {
@@ -151,26 +122,6 @@ class ImportJobRunner {
                     throw exception;
                 }
             }
-        }
-    }
-
-    private Optional<ImportJob> failSafely(long jobId, Exception exception) {
-        String traceId = Objects.requireNonNullElse(MDC.get(RequestCorrelationFilter.MDC_KEY), Long.toString(jobId));
-        StackTraceElement[] stack = exception.getStackTrace();
-        LOGGER.error("Import Job {} failed {}{}", jobId,
-                exception.getClass().getName(), stack.length == 0 ? "" : " at " + stack[0]);
-        try {
-            return jobs.find(jobId)
-                    .filter(job -> job.status() == ImportJobStatus.PENDING
-                            || job.status() == ImportJobStatus.RUNNING)
-                    .map(job -> jobs.fail(
-                            jobId,
-                            clock.instant(),
-                            "Import failed unexpectedly. Reference: " + traceId));
-        } catch (RuntimeException failureUpdate) {
-            LOGGER.error("Import Job {} failure state could not be recorded {}",
-                    jobId, failureUpdate.getClass().getName());
-            return Optional.empty();
         }
     }
 
