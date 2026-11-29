@@ -59,7 +59,12 @@ class JpaFrameStore implements FrameStore {
             throw new FrameVersionConflictException(
                     frame.frameId(), frame.version(), entity.getVersion());
         }
-        replaceLinks(entity, frame.linkedFrameIds());
+        Set<Long> existingLinks = write.change().type() == FrameChangeType.CREATED
+                ? Set.of()
+                : loadLinks(List.of(entity)).getOrDefault(entity.getId(), Set.of());
+        if (!existingLinks.equals(frame.linkedFrameIds())) {
+            replaceLinks(entity, frame.linkedFrameIds());
+        }
 
         FrameChangeEntity change = new FrameChangeEntity(
                 entity,

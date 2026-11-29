@@ -45,19 +45,20 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
         if (exception.isForReturnValue()) {
             return super.handleHandlerMethodValidationException(exception, headers, status, request);
         }
-        return response(invalidParameter(), headers);
+        if (!exception.getValueResults().isEmpty()) {
+            return response(invalidParameter(), headers);
+        }
+        List<FieldError> bodyErrors = exception.getBeanResults().stream()
+                .flatMap(errors -> errors.getFieldErrors().stream())
+                .toList();
+        return response(validationProblem(fieldViolations(bodyErrors)), headers);
     }
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException exception, HttpHeaders headers,
             HttpStatusCode status, WebRequest request) {
-        List<FieldViolation> errors = exception.getFieldErrors().stream()
-                .map(error -> new FieldViolation(
-                        error.getField(), fieldCode(error), error.getDefaultMessage()))
-                .sorted(Comparator.comparing(FieldViolation::field).thenComparing(FieldViolation::code))
-                .toList();
-        return response(validationProblem(errors), headers);
+        return response(validationProblem(fieldViolations(exception.getFieldErrors())), headers);
     }
 
     @ExceptionHandler(FrameValidationException.class)
@@ -84,6 +85,24 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
                 "No frame exists with this frame ID.");
     }
 
+    @ExceptionHandler(FrameEntityTags.MissingIfMatchException.class)
+    ProblemDetail missingIfMatch() {
+        return problem(HttpStatus.PRECONDITION_REQUIRED, "PRECONDITION_REQUIRED", "Precondition required",
+                "Send the frame's ETag in If-Match.");
+    }
+
+    @ExceptionHandler(FrameEntityTags.InvalidIfMatchException.class)
+    ProblemDetail invalidIfMatch() {
+        return problem(HttpStatus.BAD_REQUEST, "INVALID_PRECONDITION", "Invalid precondition",
+                "Send one or more quoted entity tags in If-Match. Wildcards are unsupported.");
+    }
+
+    @ExceptionHandler(FrameVersionConflictException.class)
+    ProblemDetail frameVersionConflict() {
+        return problem(HttpStatus.PRECONDITION_FAILED, "FRAME_VERSION_CONFLICT", "Frame version conflict",
+                "Fetch the current frame and reconcile the changes before trying again.");
+    }
+
     @Override
     protected ResponseEntity<Object> createResponseEntity(
             Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
@@ -92,6 +111,13 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
             problem.setProperty("code", "HTTP_" + status.value());
         }
         return super.createResponseEntity(body, headers, status, request);
+    }
+
+    private static List<FieldViolation> fieldViolations(List<FieldError> errors) {
+        return errors.stream()
+                .map(error -> new FieldViolation(error.getField(), fieldCode(error), error.getDefaultMessage()))
+                .sorted(Comparator.comparing(FieldViolation::field).thenComparing(FieldViolation::code))
+                .toList();
     }
 
     private static String fieldCode(FieldError error) {
