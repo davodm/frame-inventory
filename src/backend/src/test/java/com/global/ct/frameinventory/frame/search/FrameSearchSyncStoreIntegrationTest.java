@@ -85,6 +85,8 @@ class FrameSearchSyncStoreIntegrationTest extends MariaDbIntegrationTest {
                 .properties("description", property -> property.long_(number -> number))));
         Frame retried = frames.save(write(frame(18005, "15", 0, Set.of())));
         frames.save(write(frame(18006, "Not a number", 0, Set.of())));
+        // A crash before acknowledgment leaves the document indexed and its outbox entry pending.
+        // Redelivery of the same external version conflicts safely and allows acknowledgment.
         assertThat(index.write(target, List.of(FrameSearchDocument.from(retried))))
                 .allMatch(OpenSearchFrameIndex::applied);
         var permanentFailures = metrics.get("frame.search.outbox.failed").gauge();
