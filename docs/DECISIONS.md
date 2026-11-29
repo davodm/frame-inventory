@@ -146,7 +146,7 @@ Use `ETag` and `If-Match` for optimistic locking. Create and fetch responses inc
 
 Resolve attribution from `X-User` on frame creation, frame editing, and CSV submission. Use `anonymous` when the header is omitted. Preserve a single nonblank value of at most 100 characters as supplied. Blank, repeated, or overlong values return `400 Bad Request` with code `INVALID_ACTOR`. The server owns actor and other history metadata. An asynchronous Import Job captures the actor at submission and carries it into its changes. `X-User` provides audit attribution in the take-home stack. Production attribution must come from an authenticated principal or a trusted gateway that strips and overwrites the header.
 
-Return errors as RFC 9457 `ProblemDetail` with `Content-Type: application/problem+json`. Every problem contains `type`, `title`, `status`, `detail`, `instance`, and a stable application `code`; validation problems also contain an `errors` array of `field`, `code`, and `message`, and responses may contain a correlation `traceId`. Never expose stack traces, exception class names, full request bodies, or CSV rows.
+Return errors as RFC 9457 `ProblemDetail` with `Content-Type: application/problem+json`. Every problem contains `type`, `title`, `status`, `detail`, `instance`, a stable application `code`, and the request ID as `traceId`. Validation problems also contain an `errors` array of `field`, `code`, and `message`. Never expose stack traces, exception class names, full request bodies, or CSV rows.
 
 Error status conventions:
 
@@ -310,7 +310,7 @@ Run the backend tests and the frontend lint, build, and tests for changes in tho
 
 - Write one structured API completion event with method, route template, status, elapsed time, request ID, and a stable error code when applicable. Log Import Job acceptance, start, and terminal outcome with job ID, elapsed time, and aggregate counts. Log search rebuild start, publication, failure, and recovery. Rate-limit recurring retry messages.
 - Exclude personal data, `X-User` values, credentials, request and response bodies, CSV rows, filenames, raw search terms and query strings, and exception messages that can echo input. Apply these exclusions to nginx access logs as well. Use frame history for actors and field diffs, and Import Job reports for row issues.
-- Validate a bounded `X-Request-ID` at ingress or generate one. Echo it in the response header and use the same value for `ProblemDetail.traceId` and request logs. Carry the submission request ID into the import worker and log it with the Import Job ID so subsequent report requests can be linked to the job.
+- Accept an `X-Request-ID` of 1–128 ASCII letters, digits, or the characters `.`, `_`, `:`, and `-`. Generate a UUID when the header is missing or invalid. Echo the ID in the response header and use the same value for `ProblemDetail.traceId` and request MDC. Carry the submission request ID and Import Job ID in the worker MDC for the duration of the job.
 
 **Metrics**
 

@@ -56,7 +56,7 @@ class ImportSubmissionService {
             job = jobs.createPending(fileName, actor, clock.instant());
             long jobId = job.id();
             reserved = false;
-            queue.submitReserved(() -> runner.run(jobId, staged));
+            queue.submitReserved(jobId, () -> runner.run(jobId, staged));
             submitted = true;
             return job;
         } catch (RuntimeException exception) {

@@ -1,5 +1,6 @@
 package com.global.ct.frameinventory.importing;
 
+import com.global.ct.frameinventory.common.RequestCorrelationFilter;
 import com.global.ct.frameinventory.frame.Frame;
 import com.global.ct.frameinventory.frame.FrameImportCandidate;
 import com.global.ct.frameinventory.frame.FrameImportConflictException;
@@ -13,9 +14,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.stereotype.Service;
 
@@ -127,7 +129,7 @@ class ImportJobRunner {
     }
 
     private void failSafely(long jobId, Exception exception) {
-        String traceId = UUID.randomUUID().toString();
+        String traceId = Objects.requireNonNullElse(MDC.get(RequestCorrelationFilter.MDC_KEY), Long.toString(jobId));
         StackTraceElement[] stack = exception.getStackTrace();
         LOGGER.error("Import Job {} failed [{}] {}{}", jobId, traceId,
                 exception.getClass().getName(), stack.length == 0 ? "" : " at " + stack[0]);

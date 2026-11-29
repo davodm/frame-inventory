@@ -1,11 +1,13 @@
 package com.global.ct.frameinventory.importing;
 
+import com.global.ct.frameinventory.common.RequestCorrelationFilter;
 import jakarta.annotation.PreDestroy;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -25,12 +27,19 @@ class ImportTaskQueue {
         return true;
     }
 
-    void submitReserved(Runnable task) {
+    void submitReserved(long jobId, Runnable task) {
+        String requestId = MDC.get(RequestCorrelationFilter.MDC_KEY);
         try {
             executor.execute(() -> {
                 try {
+                    MDC.put("importJobId", Long.toString(jobId));
+                    if (requestId != null) {
+                        MDC.put(RequestCorrelationFilter.MDC_KEY, requestId);
+                    }
                     task.run();
                 } finally {
+                    MDC.remove("importJobId");
+                    MDC.remove(RequestCorrelationFilter.MDC_KEY);
                     release();
                 }
             });

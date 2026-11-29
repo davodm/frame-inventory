@@ -1,6 +1,6 @@
 # Test coverage
 
-This inventory maps 113 backend and 36 frontend test definitions to the [Testing and observability decision](DECISIONS.md#2026-11-29--testing-and-observability). A parameterised test appears once under its source name and may run several cases. Test fixtures and container configurations are excluded.
+This inventory maps 115 backend and 36 frontend test definitions to the [Testing and observability decision](DECISIONS.md#2026-11-29--testing-and-observability). A parameterised test appears once under its source name and may run several cases. Test fixtures and container configurations are excluded.
 
 ## Gaps found in the baseline
 
@@ -13,7 +13,7 @@ This inventory maps 113 backend and 36 frontend test definitions to the [Testing
 | Search health and recovery | The integration test covered first publication, recovery, and writes during a later outage. | Added HTTP search, liveness, readiness, and search-health assertions during the later outage and verified real query results after catch-up. |
 | MariaDB readiness | The health check was exercised with MariaDB available. | Stopping MariaDB on the disposable stack left liveness and `/api/health` up. Readiness returned `503` after about 30 seconds, beyond the Compose client's four-second timeout. A faster database probe remains an implementation gap. |
 | Metrics | The web slice checked one unavailable search counter increment. Outbox gauges had no direct coverage. | Verified the outbox gauges against MariaDB. Import instrumentation, search latency percentiles, and direct measurement of commit-to-search visibility require implementation. |
-| Logs and correlation | Unexpected API exceptions and invalid CSV issues have sanitisation tests. The app generates individual failure references and nginx forwards a supplied header. | Request-wide IDs, import-worker correlation, structured lifecycle logs, and nginx access-log redaction require implementation before acceptance tests can pass. |
+| Logs and correlation | Unexpected API exceptions and invalid CSV issues had sanitisation tests. The app generated individual failure references. | HTTP tests verify echoed and generated IDs and matching `ProblemDetail.traceId`. The queue test verifies worker request and job IDs across consecutive tasks. Structured lifecycle logs and nginx access-log redaction remain. |
 | Compose smoke | The script waited for database readiness, uploaded the supplied CSV via nginx, and read an imported frame. | Added checks for the expected import counts, search visibility, and creating and editing a draft with a matching Frame Change. |
 
 ## Backend
@@ -37,6 +37,7 @@ MariaDB integration · HTTP error contract and log sanitisation. [Source](../src
 
 - `keepsUnexpectedFailureDetailsOutOfTheProblemResponseAndLogs`
 - `returnsCsvHeaderFailuresAsUnprocessableContent`
+- `replacesAnUnsafeRequestIdAndEchoesTheNewIdOnSuccess`
 
 ### ChangeDetectorTest
 
@@ -270,6 +271,7 @@ Web slice · multipart binding and accepted Import Job response. [Source](../src
 Backend unit · single worker and bounded queue. [Source](../src/backend/src/test/java/com/global/ct/frameinventory/importing/ImportTaskQueueTest.java).
 
 - `runsOneTaskAtATimeAndBoundsThePendingQueueAtTen`
+- `givesEachWorkerTaskItsOwnJobAndSubmissionRequestIds`
 
 ## Frontend
 

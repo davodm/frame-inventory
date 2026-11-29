@@ -1,6 +1,7 @@
 package com.global.ct.frameinventory.frame;
 
 import com.global.ct.frameinventory.common.CurrentUser;
+import com.global.ct.frameinventory.common.RequestCorrelationFilter;
 import com.global.ct.frameinventory.frame.search.InvalidSearchParameter;
 import com.global.ct.frameinventory.frame.search.SearchUnavailableException;
 import com.global.ct.frameinventory.importing.CsvHeaderValidationException;
@@ -12,7 +13,7 @@ import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
+import org.slf4j.MDC;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -195,22 +196,22 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ProblemDetail unexpectedFailure(Exception exception) {
-        String traceId = UUID.randomUUID().toString();
+        String traceId = MDC.get(RequestCorrelationFilter.MDC_KEY);
         StackTraceElement[] stack = exception.getStackTrace();
         logger.error("Unexpected API failure " + traceId + " " + exception.getClass().getName()
                 + (stack.length > 0 ? " at " + stack[0] : ""));
-        ProblemDetail response = problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
+        return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
                 "Internal server error", "An unexpected error prevented the request from completing.");
-        response.setProperty("traceId", traceId);
-        return response;
     }
 
     @Override
     protected ResponseEntity<Object> createResponseEntity(
             Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        if (body instanceof ProblemDetail problem
-                && (problem.getProperties() == null || !problem.getProperties().containsKey("code"))) {
-            problem.setProperty("code", "HTTP_" + status.value());
+        if (body instanceof ProblemDetail problem) {
+            if (problem.getProperties() == null || !problem.getProperties().containsKey("code")) {
+                problem.setProperty("code", "HTTP_" + status.value());
+            }
+            correlate(problem);
         }
         return super.createResponseEntity(body, headers, status, request);
     }
@@ -266,7 +267,15 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
                 + code.toLowerCase(Locale.ROOT).replace('_', '-')));
         problem.setTitle(title);
         problem.setProperty("code", code);
+        correlate(problem);
         return problem;
+    }
+
+    private static void correlate(ProblemDetail problem) {
+        String requestId = MDC.get(RequestCorrelationFilter.MDC_KEY);
+        if (requestId != null) {
+            problem.setProperty("traceId", requestId);
+        }
     }
 
     private static ResponseEntity<Object> response(ProblemDetail problem, HttpHeaders headers) {
