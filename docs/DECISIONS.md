@@ -266,12 +266,13 @@ Use Direction A from the [design system](../design-system/README.md). A filter s
 **Server state, form state, and validation**
 
 - Use TanStack Query with typed `fetch` functions in `src/api/`. It provides shared caching and targeted invalidation for search, detail, options, and history, and manages import polling until the job reaches a terminal state. With plain `fetch` and component state, each workflow would manage those refresh and polling behaviours itself.
+- Preserve 64-bit integer values on JSON reads and writes. Use `number` for safe integers and `bigint` for larger values in the frontend. Both use numeric JSON tokens on the wire. Use decimal strings for route IDs.
 - After a save, show authoritative frame detail while the search projection catches up. Use the detail response's `ETag` for `If-Match` and fetch the frame again after a successful edit to obtain its current `ETag`. On `412 Precondition Failed`, preserve unsaved values so the operator can review the current frame before retrying.
 - Use controlled inputs for the shared form's fixed field set. A form library would become useful if dynamic fields or tracking touched and changed fields became substantial. Give immediate feedback for simple input errors such as an incomplete coordinate pair. The backend owns field and business validation. Display `ProblemDetail` field errors next to the corresponding inputs and show other failures at form level.
 
 **Audit attribution**
 
-Offer an **Acting as** selector in the top bar with **Anonymous** and two labelled demo operators. Default to Anonymous and remember the choice for the tab session. Omit `X-User` for Anonymous and send the selected alias on create, edit, and CSV upload. Two aliases let a reviewer exercise distinct actors in history without accounts. The selector supplies audit attribution only, and each Import Job retains the actor selected at submission.
+Offer an editable **Acting as** name in the top bar for audit attribution. Trim the name and validate that it is nonblank, fits the 100-character limit, and can be sent as a browser request header. Store the saved name in local storage and default to **Guest** when there is no valid saved name. Send the active name, including Guest, as `X-User` on create, edit, and CSV upload. Each Import Job retains the actor active at submission.
 
 ## AI review log
 
