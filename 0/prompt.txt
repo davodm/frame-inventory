@@ -1,0 +1,62 @@
+let's read the whole repository as an strict software engineering interviewer reviewing this take-home project would. List the 10 most important issues by severity (correctness, security, missing tests, confusing code, README gaps). Don’t fix anything.
+
+---
+
+good review, I went through each one and checked them against the code, they're all real. a few notes before we fix anything:
+
+- severity: I'd put #4 (vite on 0.0.0.0) as low, it's dev-only and X-User is documented as attribution not auth. fix it anyway, it's one line. #9 is just a push, I'll do that.
+- for #1 show me the actual reproduction first: how many rows, what they looked like, and how much heap it used. I don't want a big streaming rewrite. I think a row limit plus only keeping the first N issues is enough. tell me if you disagree and why.
+
+how I want the fixes done:
+
+1. one finding at a time, in this order: #2, #3, #1, #8, #5, #7, #6, #4.
+2. for each one, write a test that reproduces it and fails before you change any code. if you can't make it fail, stop and tell me. it might not be real.
+3. smallest fix that matches our decisions. if a fix changes a rule (like a row limit, the "a rejected frame can't be touched by other rows" rule for #2, or how abandoned import jobs get failed for #5), propose the rule first and record it in DECISIONS.md once I agree.
+4. one commit per finding, full test suite green each time. no new dependencies unless you tell me why.
+5. don't touch anything outside the finding. if you spot something else, write it down as a new finding, don't fix it on the side.
+
+for #3 I think the fix is to group rows by every frame they touch (themselves, their current links and their desired links, including frames not in the file) so they land in one transaction.
+
+for #2, any valid row that would change links on a frame whose row was rejected should become invalid too, and the column-count check should still read frame_id when that column exists so duplicates are caught.
+
+for #6, when the form hasn't been edited yet, take the fresh frame and ETag; if it has been edited, show the "updated elsewhere" banner instead. confirm or push back on these.
+
+
+
+after the fixes, do a second pass so we know we're not missing stuff. build a table of every requirement in [INSTRUCTIONS.md](INSTRUCTIONS.md) and every accepted decision, with the code that implements it and the test or check that proves it, and mark any gaps. only list problems you can point to in code or reproduce. if you're unsure, mark it as suspected and say how to confirm it, don't present guesses as findings. also tell me which areas you didn't review.
+
+
+
+then run the full compose smoke from fresh volumes (`docker compose down -v` first), `npm audit`, aislop, and a secret scan over the repo and the entire checkpoint refs, and show me the results. last, add a github actions workflow that runs `docker compose up -d --build --wait` and the smoke script on ubuntu.
+
+
+
+README (#10) comes after all that, as its own step.
+
+---
+
+approved, go ahead with #2. a few changes and to save us some back and forth:
+
+- \#2: the rule's good. add to it that reading frame_id from a row with the wrong column count is best-effort. the row might be shifted, so we could wrongly flag a valid row as a duplicate. that's fine, it's the safe side (nothing wrong gets written and it's reported), just say it in the decision. and if a rejected row's frame_id can't be read at all, there's nothing to protect, say that too.
+- \#1: I'd rather reject at upload than as a failed job. we already return 422 for bad headers and 413 for size before any job exists, so count rows while streaming at submission and return 422 TOO_MANY_ROWS over 10,000 (counting blank and invalid rows, like you said). keep counting during the job too, as a backstop. your probe didn't measure real memory, so after the fix run a 10,000-row file in the container with the 384 MiB heap and show me peak usage.
+- \#3, #4 and #6: the rules you wrote are approved, no need to ask again before starting those.
+- \#5, #7 and #8: show me the rule or plan in a few lines before writing code. for #5 I mean how and when an abandoned job gets failed, for #8 the error codes and what's safe to echo, for #7 how the full ID and version check works.
+- otherwise keep going without asking. only stop if a test won't fail before the fix, a fix needs to change more than the finding, or something contradicts an existing decision.
+
+same rules as before: failing test first, one commit per finding, both suites green, nothing outside the finding.
+
+---
+
+picking up where we left off. we're working through the review findings one at a time. #2 and #3 are committed (82a251e, 06a14dc).
+
+\#1 (the 10,000-row upload limit) is already written and staged. please check the staged changes, run both test suites, and if everything's green, commit only the staged files as fix(import): limit uploads to 10,000 data rows.the limit and its tests are enough
+
+then carry on with the rest in this order: #8, #5, #7, #6, #4. same rules: test that fails first, smallest fix, one commit per finding, both suites green, nothing outside the finding.
+
+for #8, #5 and #7, show me the plan in a few lines before writing code:
+
+\#8: the error code and status for a CSV that can't be parsed or isn't valid UTF-8, and making sure we never put cell values into the error response, even when the file has no header row.
+\#5: how an import job left RUNNING gets marked failed while the app keeps running (not only at startup). e.g. the worker updates a timestamp as it goes, and a scheduled check fails jobs that haven't updated in a few minutes.
+\#7: how the index check compares every frame ID and version between MariaDB and the new index before switching the alias.
+
+\#6 and #4 are already agreed, no need to ask: #6 takes the fresh frame and ETag while the form has no unsaved changes, and shows "updated elsewhere" if it does. #4 makes the vite dev server listen on 127.0.0.1 instead of 0.0.0.0.
