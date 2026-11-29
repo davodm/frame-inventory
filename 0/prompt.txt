@@ -1,0 +1,21 @@
+now it's time for test and check.
+start db with docker compose up -d mariadb and the backend with ./gradlew bootRun. Give me curl commands for: create, get, edit with the right version, edit with a stale version, and an invalid create.&#x20;
+un them and show me the responses.
+monitor the logs, validate the responses and make sure everything works fine
+
+---
+
+review the changes we've made as a strict senior reviewer:
+controllers thin? entities leaking? N+1 queries? missing validation? tests that only check mocks? List issues by severity. Don’t fix yet.
+
+---
+
+pick all to fix and log anything meaningful in the AI review log in [DECISIONS.md](docs/DECISIONS.md)
+
+---
+
+Please implement the plan.
+
+---
+
+let's do conventional commits for the changes (not dumping too much commits)
