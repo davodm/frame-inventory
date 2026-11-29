@@ -312,6 +312,56 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
     }
 
     @Test
+    void keepsCellValuesOutOfHeaderErrorsWhenTheHeaderIsMissing() throws Exception {
+        int before = jobCount();
+        String cellValue = "private-board-description";
+        var response = submit(String.join(",", "2200010001", cellValue, cellValue), "no-header.csv")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("CSV_HEADER_INVALID"))
+                .andReturn().getResponse();
+
+        assertThat(response.getContentAsString()).doesNotContain(cellValue, "2200010001");
+        var errors = objectMapper.readTree(response.getContentAsString()).get("errors");
+        assertThat(errors).anySatisfy(error -> {
+            assertThat(error.get("code").asText()).isEqualTo("UNKNOWN_HEADER");
+            assertThat(error.get("field").asText()).isEqualTo("header[2]");
+        }).anySatisfy(error -> {
+            assertThat(error.get("code").asText()).isEqualTo("DUPLICATE_HEADER");
+            assertThat(error.get("field").asText()).isEqualTo("header[2]");
+        });
+        assertThat(jobCount()).isEqualTo(before);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsMalformedCsvWithoutEchoingTheCell(boolean afterValidHeader) throws Exception {
+        int before = jobCount();
+        String cellValue = "private-quoted-board-description";
+        String prefix = afterValidHeader ? fixture().lines().findFirst().orElseThrow() + "\n" : "";
+        var response = submit(prefix + "\"" + cellValue, "unclosed-quote.csv")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("CSV_INVALID"))
+                .andReturn().getResponse();
+
+        assertThat(response.getContentAsString()).doesNotContain(cellValue);
+        assertThat(jobCount()).isEqualTo(before);
+    }
+
+    @Test
+    void rejectsCsvThatIsNotUtf8BeforeCreatingAJob() throws Exception {
+        int before = jobCount();
+        MockMultipartFile file = new MockMultipartFile("file", "invalid-utf8.csv", "text/csv",
+                new byte[] {(byte) 0xC3, 0x28});
+
+        mvc.perform(multipart("/api/imports").file(file))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("CSV_INVALID"));
+        assertThat(jobCount()).isEqualTo(before);
+    }
+
+    @Test
     void rejectsInvalidHeadersAndOversizedFilesBeforeCreatingAJob() throws Exception {
         int before = jobCount();
         String csv = fixture();

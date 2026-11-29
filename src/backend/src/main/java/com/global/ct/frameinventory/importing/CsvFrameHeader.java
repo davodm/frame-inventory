@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 final class CsvFrameHeader {
 
@@ -28,32 +29,41 @@ final class CsvFrameHeader {
 
     static void validateHeaders(List<String> headers) {
         List<CsvHeaderValidationException.HeaderIssue> issues = new ArrayList<>();
-        Map<String, Integer> counts = new HashMap<>();
-        for (String header : headers) {
+        Map<String, Integer> firstColumnByHeader = new HashMap<>();
+        Set<String> duplicates = new TreeSet<>();
+        for (int index = 0; index < headers.size(); index++) {
+            String header = headers.get(index);
+            int column = index + 1;
             if (header.isBlank()) {
                 issues.add(new CsvHeaderValidationException.HeaderIssue(
                         "header", "BLANK_HEADER", "Header names must not be blank"));
                 continue;
             }
-            counts.merge(header, 1, Integer::sum);
+            if (firstColumnByHeader.putIfAbsent(header, column) != null) {
+                duplicates.add(header);
+            }
             if (!ALLOWED_HEADERS.contains(header)) {
                 issues.add(new CsvHeaderValidationException.HeaderIssue(
-                        header, "UNKNOWN_HEADER", "Header is not supported"));
+                        columnField(column), "UNKNOWN_HEADER", "Header is not supported"));
             }
         }
-        counts.entrySet().stream()
-                .filter(entry -> entry.getValue() > 1)
-                .sorted(Map.Entry.comparingByKey())
-                .forEach(entry -> issues.add(new CsvHeaderValidationException.HeaderIssue(
-                        entry.getKey(), "DUPLICATE_HEADER", "Header must occur exactly once")));
+        for (String header : duplicates) {
+            String field = ALLOWED_HEADERS.contains(header) ? header : columnField(firstColumnByHeader.get(header));
+            issues.add(new CsvHeaderValidationException.HeaderIssue(
+                    field, "DUPLICATE_HEADER", "Header must occur exactly once"));
+        }
         REQUIRED_HEADERS.stream()
-                .filter(header -> !counts.containsKey(header))
+                .filter(header -> !firstColumnByHeader.containsKey(header))
                 .sorted()
                 .forEach(header -> issues.add(new CsvHeaderValidationException.HeaderIssue(
                         header, "MISSING_HEADER", "Required header is missing")));
         if (!issues.isEmpty()) {
             throw new CsvHeaderValidationException(issues);
         }
+    }
+
+    private static String columnField(int column) {
+        return "header[" + column + "]";
     }
 
     static Map<String, Integer> headerIndexes(List<String> headers) {

@@ -81,15 +81,13 @@ public final class CsvFrameReader {
                 CSVParser parser = CSV_FORMAT.parse(reader)) {
             var records = parser.iterator();
             readHeaders(records);
-            try {
-                records.forEachRemaining(CsvFrameReader::checkRowLimit);
-            } catch (UncheckedIOException exception) {
-                // The worker reports unreadable CSV data through the Import Job.
-                if (!(exception.getCause() instanceof CSVException
-                        || exception.getCause() instanceof CharacterCodingException)) {
-                    throw exception.getCause();
-                }
+            records.forEachRemaining(CsvFrameReader::checkRowLimit);
+        } catch (UncheckedIOException exception) {
+            if (exception.getCause() instanceof CSVException
+                    || exception.getCause() instanceof CharacterCodingException) {
+                throw new InvalidCsvContentException();
             }
+            throw exception.getCause();
         }
     }
 

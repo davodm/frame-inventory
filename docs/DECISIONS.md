@@ -172,7 +172,7 @@ Adding or removing a symmetric frame link changes both frames. Lock affected exi
 
 **Status:** Accepted
 
-`POST /api/imports` accepts one UTF-8 CSV file and follows the attribution rules established by the API conventions. Reject a request larger than 10 MiB with `413 Content Too Large` before creating an Import Job. Validate the CSV header before creating a job and return `422 Unprocessable Content` for a missing required mapped header or an unknown, duplicate, or blank header. Header order is irrelevant.
+`POST /api/imports` accepts one UTF-8 CSV file and follows the attribution rules established by the API conventions. Reject a request larger than 10 MiB with `413 Content Too Large` before creating an Import Job. Before creating a job, reject CSV syntax and UTF-8 decoding errors anywhere in the file with `422 CSV_INVALID`. Return `422 CSV_HEADER_INVALID` for a missing required mapped header or an unknown, duplicate, or blank header. Header order is irrelevant. Header errors may name supported columns and identify unknown columns by their one-based position. Error responses use fixed messages and omit uploaded cell values and parser exception messages.
 
 Count data records during submission without keeping them in memory. Include blank and invalid records in the 10,000-record limit and exclude the header. Return `422 TOO_MANY_ROWS` before creating an Import Job if the file exceeds the limit. Check the same limit when the worker reads the staged file, before applying any rows.
 

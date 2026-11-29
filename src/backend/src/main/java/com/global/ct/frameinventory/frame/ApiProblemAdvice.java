@@ -9,6 +9,7 @@ import com.global.ct.frameinventory.importing.ImportFileTooLargeException;
 import com.global.ct.frameinventory.importing.ImportJobNotFoundException;
 import com.global.ct.frameinventory.importing.ImportQueueFullException;
 import com.global.ct.frameinventory.importing.ImportTooManyRowsException;
+import com.global.ct.frameinventory.importing.InvalidCsvContentException;
 import com.global.ct.frameinventory.importing.InvalidImportFileNameException;
 import java.net.URI;
 import java.util.Comparator;
@@ -117,6 +118,12 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
                 .map(issue -> new FieldViolation(issue.field(), issue.code(), issue.message()))
                 .toList());
         return problem;
+    }
+
+    @ExceptionHandler(InvalidCsvContentException.class)
+    ProblemDetail invalidCsvContent() {
+        return problem(HttpStatus.UNPROCESSABLE_ENTITY, "CSV_INVALID", "CSV could not be read",
+                "Upload a UTF-8 CSV file with valid CSV syntax.");
     }
 
     @ExceptionHandler(UnknownFormatException.class)

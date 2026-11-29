@@ -63,7 +63,7 @@ class CsvFrameReaderTest {
         assertThat(reader(Set.of()).read(csv(header.replace("location,", "")), FORMAT_CODES).rows()).isEmpty();
 
         assertHeaderIssue(header.replace("impact_weight,", ""), "impact_weight", "MISSING_HEADER");
-        assertHeaderIssue(header + ",unexpected", "unexpected", "UNKNOWN_HEADER");
+        assertHeaderIssue(header + ",unexpected", "header[46]", "UNKNOWN_HEADER");
         assertHeaderIssue(header + ",frame_id", "frame_id", "DUPLICATE_HEADER");
         assertHeaderIssue(header + ",", "header", "BLANK_HEADER");
     }
