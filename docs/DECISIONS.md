@@ -311,7 +311,7 @@ Use the smallest test layer that can prove each behaviour. Give real datastore c
 - **Frontend.** Use Vitest and Testing Library with controlled HTTP responses. Cover loading, empty, and error states, URL-backed search and cursor recovery, preservation of unsaved input on `412`, import polling and terminal reports, and navigation from a history event to its Import Job report.
 - **Compose smoke.** On fresh volumes, upload the supplied CSV through nginx, verify the import result and frame detail, poll for search visibility, and check that an edit appears in history. Keep a short browser pass for upload, navigation, and direct-route reload. Use bounded polling for asynchronous operations.
 
-Run the backend tests and the frontend lint, build, and tests for changes in those areas. Run the Compose smoke before submission and after changes to packaging, proxying, or startup.
+Run the backend tests and the frontend lint, build, and tests for changes in those areas. Run the Compose smoke before submission and after changes to packaging, proxying, or startup. On pushes and pull requests to `main`, GitHub Actions runs the app checks and the Compose smoke in two separate `ubuntu-latest` jobs. The Compose job prints the container logs on failure.
 
 **Logs and request correlation**
 
