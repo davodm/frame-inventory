@@ -1,0 +1,14 @@
+run the backend tests in src/backend and tell me the result, analyse and suggest the best practice fix for them
+
+---
+
+go fix it with three limits so it stays tidy:
+
+- the backoff should have a ceiling;
+- the retry stops once the job is no longer PENDING/RUNNING, or the app shuts down;
+- the job that's currently running must never be marked failed, which your test already checks with the `active` job.
+
+---
+
+do a commit for the fix, and let's go next fix issue index check.
+when we rebuild the search index, the check before switching the alias only compares counts and one sample document. our decision says to check frame IDs and versions. let's compare every frame ID and version from MariaDB with the new index before switching (it's only \~1,000 docs, so a full comparison is fine). if anything doesn't match, keep the current index live and retry the rebuild like we already do. plan in a few lines first, then a test where the new index is wrong and gets rejected, one commit.
