@@ -1,0 +1,9 @@
+looks good, go ahead with both. a few things:
+
+
+
+- this is a pure refactor. no behaviour changes, same issue codes and ordering, same query and flush order. existing tests should pass without editing them (import lines are fine). if you feel you need to change a test, stop and tell me why first.
+- move code as-is, don't reformat it, so git diff --color-moved shows moves and not rewrites.
+- for JpaFrameStore, do the private methods first. after that, if the import part separates cleanly from the save path, move it into its own package-private class. if it would need to share half the store's helpers, leave it where it is and just tell me.
+- two commits: refactor(import): split CsvFrameReader into header, row mapping and link groups and refactor(persistence): break importGroup into named steps.
+- when done, run the full backend and frontend suites and aislop again, and show me the before/after (score and warnings).
