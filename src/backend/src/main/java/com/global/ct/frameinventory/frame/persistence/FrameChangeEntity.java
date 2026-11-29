@@ -82,6 +82,10 @@ class FrameChangeEntity {
         return frameVersion;
     }
 
+    long getBusinessFrameId() {
+        return frame.getFrameId();
+    }
+
     FrameChangeType getType() {
         return type;
     }

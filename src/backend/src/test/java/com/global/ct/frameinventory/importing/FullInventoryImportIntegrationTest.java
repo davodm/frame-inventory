@@ -75,6 +75,7 @@ class FullInventoryImportIntegrationTest extends MariaDbIntegrationTest {
 
     @BeforeEach
     void emptyMutableInventoryTables() {
+        jdbc.update("DELETE FROM search_outbox");
         jdbc.update("DELETE FROM frame_change");
         jdbc.update("DELETE FROM frame");
         jdbc.update("DELETE FROM import_job");

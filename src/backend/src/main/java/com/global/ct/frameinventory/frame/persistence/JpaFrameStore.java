@@ -21,6 +21,7 @@ import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameVersionConflictException;
 import com.global.ct.frameinventory.frame.FrameWrite;
 import com.global.ct.frameinventory.frame.UnknownFormatException;
+import com.global.ct.frameinventory.frame.search.SearchOutbox;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -53,6 +54,7 @@ class JpaFrameStore implements FrameStore {
     private final FrameChangeJpaRepository changeRepository;
     private final FrameLinkJpaRepository linkRepository;
     private final FramePersistenceMapper mapper;
+    private final SearchOutbox searchOutbox;
     private final Clock clock;
 
     JpaFrameStore(
@@ -61,12 +63,14 @@ class JpaFrameStore implements FrameStore {
             FrameChangeJpaRepository changeRepository,
             FrameLinkJpaRepository linkRepository,
             FramePersistenceMapper mapper,
+            SearchOutbox searchOutbox,
             Clock clock) {
         this.frameRepository = frameRepository;
         this.formatDefinitionRepository = formatDefinitionRepository;
         this.changeRepository = changeRepository;
         this.linkRepository = linkRepository;
         this.mapper = mapper;
+        this.searchOutbox = searchOutbox;
         this.clock = clock;
     }
 
@@ -115,7 +119,7 @@ class JpaFrameStore implements FrameStore {
                     List.of(linkChange(frame.frameId(), links.added().contains(peerId)))));
         }
         history.addFirst(changeEvent(entity, write.change().type(), write.change(), changedAt, changes));
-        changeRepository.saveAllAndFlush(history);
+        recordChanges(history);
 
         return mapper.toDomain(entity, frame.linkedFrameIds());
     }
@@ -283,8 +287,14 @@ class JpaFrameStore implements FrameStore {
             history.add(changeEvent(
                     entities.get(frameId), change.type(), change, changedAt, change.fieldChanges()));
         }
-        changeRepository.saveAllAndFlush(history);
+        recordChanges(history);
         return new FrameImportResult(outcomes);
+    }
+
+    private void recordChanges(List<FrameChangeEntity> history) {
+        changeRepository.saveAllAndFlush(history);
+        searchOutbox.append(history.stream().map(change -> new SearchOutbox.FrameVersion(
+                change.getBusinessFrameId(), change.getFrameVersion())).toList());
     }
 
     private Map<Long, Set<Long>> linksByBusinessId(List<FrameEntity> entities) {
@@ -380,7 +390,7 @@ class JpaFrameStore implements FrameStore {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<Frame> findByFrameIds(Collection<Long> frameIds) {
         if (frameIds.isEmpty()) {
             return List.of();
@@ -403,7 +413,7 @@ class JpaFrameStore implements FrameStore {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<Frame> findBatchAfter(long frameIdExclusive, int limit) {
         if (limit < 1 || limit > MAX_BATCH_SIZE) {
             throw new IllegalArgumentException("limit must be between 1 and 500");

@@ -31,25 +31,38 @@ class FrameIndexRebuildIntegrationTest extends MariaDbIntegrationTest {
     @Autowired FrameIndexRebuilder rebuild;
     @Autowired SearchPort search;
     @Autowired OpenSearchClient openSearch;
+    @Autowired OpenSearchFrameIndex index;
 
     @Test
     void publishesVerifiedRebuildsThroughTheAlias() throws Exception {
         save(10001, "Waterloo");
         save(10002, "Paddington");
 
-        rebuild.rebuild();
+        rebuildIndex();
 
         String first = aliasedIndex();
-        assertThat(search.browse(10)).extracting(SearchPort.Summary::siteName)
-                .containsExactly("Waterloo", "Paddington");
+        assertThat(stationNames()).containsExactly("Waterloo", "Paddington");
 
         save(10003, "Victoria");
-        rebuild.rebuild();
+        rebuildIndex();
 
         assertThat(aliasedIndex()).isNotEqualTo(first);
         assertThat(openSearch.indices().exists(request -> request.index(first)).value()).isTrue();
-        assertThat(search.browse(10)).extracting(SearchPort.Summary::siteName)
-                .containsExactly("Waterloo", "Paddington", "Victoria");
+        assertThat(stationNames()).containsExactly("Waterloo", "Paddington", "Victoria");
+    }
+
+    private List<String> stationNames() {
+        return search.browse(100).stream().filter(frame -> frame.frameId() >= 10001 && frame.frameId() <= 10003)
+                .map(SearchPort.Summary::siteName).toList();
+    }
+
+    private void rebuildIndex() throws Exception {
+        var build = rebuild.begin();
+        while (!build.scanComplete) {
+            rebuild.backfill(build);
+        }
+        rebuild.verify(build);
+        index.publish(build.name);
     }
 
     private String aliasedIndex() throws Exception {

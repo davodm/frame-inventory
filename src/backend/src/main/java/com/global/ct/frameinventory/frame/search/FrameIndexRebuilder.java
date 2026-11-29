@@ -3,6 +3,7 @@ package com.global.ct.frameinventory.frame.search;
 import com.global.ct.frameinventory.frame.FrameStore;
 import java.io.IOException;
 import java.util.List;
+import org.opensearch.client.opensearch._types.OpenSearchException;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -12,36 +13,54 @@ class FrameIndexRebuilder {
 
     private final FrameStore frames;
     private final OpenSearchFrameIndex index;
+    private final SearchIndexGenerations generations;
 
-    FrameIndexRebuilder(FrameStore frames, OpenSearchFrameIndex index) {
+    FrameIndexRebuilder(FrameStore frames, OpenSearchFrameIndex index, SearchIndexGenerations generations) {
         this.frames = frames;
         this.index = index;
+        this.generations = generations;
     }
 
-    void rebuild() throws IOException {
-        String candidate = index.create();
-        long after = 0;
-        long scanned = 0;
-        FrameSearchDocument sample = null;
-        List<FrameSearchDocument> batch = readAfter(after);
-        while (!batch.isEmpty()) {
-            write(candidate, batch);
-            scanned += batch.size();
-            sample = batch.getLast();
-            after = sample.frameId();
-            batch = readAfter(after);
+    Build begin() throws IOException {
+        String candidate = index.newIndexName();
+        generations.remember(candidate);
+        try {
+            index.create(candidate);
+        } catch (IOException | OpenSearchException exception) {
+            generations.retire(candidate);
+            throw exception;
         }
-        index.verify(candidate, scanned, sample);
-        index.publish(candidate);
+        return new Build(candidate);
     }
 
-    private List<FrameSearchDocument> readAfter(long after) {
-        return frames.findBatchAfter(after, BATCH_SIZE).stream().map(FrameSearchDocument::from).toList();
-    }
-
-    private void write(String candidate, List<FrameSearchDocument> documents) throws IOException {
-        if (index.write(candidate, documents).stream().anyMatch(item -> !OpenSearchFrameIndex.applied(item))) {
+    void backfill(Build build) throws IOException {
+        List<FrameSearchDocument> documents = frames.findBatchAfter(build.after, BATCH_SIZE).stream()
+                .map(FrameSearchDocument::from).toList();
+        if (documents.isEmpty()) {
+            build.scanComplete = true;
+            return;
+        }
+        if (index.write(build.name, documents).stream().anyMatch(item -> !OpenSearchFrameIndex.applied(item))) {
             throw new IOException("OpenSearch rejected a frame backfill document");
+        }
+        build.sample = documents.getLast();
+        build.after = build.sample.frameId();
+        build.scanned += documents.size();
+    }
+
+    void verify(Build build) throws IOException {
+        index.verify(build.name, build.scanned, build.sample);
+    }
+
+    static final class Build {
+        final String name;
+        private long after;
+        private long scanned;
+        private FrameSearchDocument sample;
+        boolean scanComplete;
+
+        Build(String name) {
+            this.name = name;
         }
     }
 }

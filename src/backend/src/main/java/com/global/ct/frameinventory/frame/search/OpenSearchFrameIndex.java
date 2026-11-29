@@ -46,15 +46,29 @@ class OpenSearchFrameIndex {
         }
     }
 
-    String create() throws IOException {
-        String index = PREFIX + UUID.randomUUID();
+    String newIndexName() {
+        return PREFIX + UUID.randomUUID();
+    }
+
+    void create(String index) throws IOException {
         var result = client.indices().create(request -> request.index(index).mappings(mapping)
                 .settings(settings -> settings.numberOfShards("1").numberOfReplicas("0")
                         .refreshInterval(time -> time.time("1s"))));
         if (!result.acknowledged() || !result.shardsAcknowledged()) {
             throw new IOException("OpenSearch did not confirm creation of the frame index");
         }
-        return index;
+    }
+
+    void delete(String index) throws IOException {
+        try {
+            if (!client.indices().delete(request -> request.index(index)).acknowledged()) {
+                throw new IOException("OpenSearch did not confirm deletion of the retired frame index");
+            }
+        } catch (OpenSearchException exception) {
+            if (exception.status() != 404) {
+                throw exception;
+            }
+        }
     }
 
     List<BulkResponseItem> write(String index, List<FrameSearchDocument> documents) throws IOException {
