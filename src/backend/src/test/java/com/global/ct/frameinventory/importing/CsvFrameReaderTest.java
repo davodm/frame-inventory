@@ -237,7 +237,8 @@ class CsvFrameReaderTest {
     private static CsvFrameReader reader(Set<Long> existingIds) {
         return new CsvFrameReader(
                 Validation.buildDefaultValidatorFactory().getValidator(),
-                candidates -> candidates.stream().filter(existingIds::contains).collect(java.util.stream.Collectors.toSet()));
+                candidates -> candidates.stream().filter(existingIds::contains).collect(
+                        java.util.stream.Collectors.toMap(id -> id, id -> Set.of())));
     }
 
     private static InputStream fixture(String name) {

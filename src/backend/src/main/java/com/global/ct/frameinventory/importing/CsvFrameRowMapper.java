@@ -54,6 +54,10 @@ final class CsvFrameRowMapper {
         long line = record.getRecordNumber();
         RowDraft draft = new RowDraft(line);
         if (record.size() != expectedColumns) {
+            int frameIdIndex = indexes.get("frame_id");
+            if (frameIdIndex < record.size()) {
+                draft.frameId = draft.requiredLong("frame_id", record.get(frameIdIndex));
+            }
             draft.issue(null, "INVALID_COLUMN_COUNT", "Row has a different number of columns than the header");
             return draft;
         }

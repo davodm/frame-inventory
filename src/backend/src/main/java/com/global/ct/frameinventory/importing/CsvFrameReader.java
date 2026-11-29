@@ -58,9 +58,9 @@ public final class CsvFrameReader {
                     .toList();
             applyDuplicateIdRule(drafts);
             applyFormatRule(drafts, formatCodes);
-            Set<Long> existingFrameIds = findExistingFrameIds(drafts);
-            applyReservedRangeRule(drafts, existingFrameIds);
-            CsvFrameLinkGroups.applyLinkRules(drafts, existingFrameIds);
+            Map<Long, Set<Long>> existingLinks = findExistingLinks(drafts);
+            applyReservedRangeRule(drafts, existingLinks.keySet());
+            CsvFrameLinkGroups.applyLinkRules(drafts, existingLinks);
 
             List<RowResult> rows = drafts.stream().map(RowDraft::result).toList();
             List<ValidRow> validRows = rows.stream()
@@ -87,7 +87,7 @@ public final class CsvFrameReader {
         }
     }
 
-    private Set<Long> findExistingFrameIds(List<RowDraft> drafts) {
+    private Map<Long, Set<Long>> findExistingLinks(List<RowDraft> drafts) {
         Set<Long> candidateIds = drafts.stream()
                 .map(draft -> draft.frameId)
                 .filter(Objects::nonNull)
@@ -98,9 +98,9 @@ public final class CsvFrameReader {
                 .flatMap(row -> row.linkedFrameIds().stream())
                 .forEach(candidateIds::add);
         if (candidateIds.isEmpty()) {
-            return Set.of();
+            return Map.of();
         }
-        return Set.copyOf(existingFrameLookup.findExisting(Set.copyOf(candidateIds)));
+        return existingFrameLookup.findExistingLinks(Set.copyOf(candidateIds));
     }
 
     private static void applyFormatRule(List<RowDraft> drafts, Set<String> formatCodes) {
@@ -153,7 +153,7 @@ public final class CsvFrameReader {
     }
 
     public interface ExistingFrameLookup {
-        Set<Long> findExisting(Set<Long> candidateIds);
+        Map<Long, Set<Long>> findExistingLinks(Set<Long> candidateIds);
     }
 
     public record Result(List<RowResult> rows, List<LinkGroup> linkGroups) {

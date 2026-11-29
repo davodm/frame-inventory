@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -19,17 +20,28 @@ final class CsvFrameLinkGroups {
     private CsvFrameLinkGroups() {
     }
 
-    static void applyLinkRules(List<RowDraft> drafts, Set<Long> existing) {
+    static void applyLinkRules(List<RowDraft> drafts, Map<Long, Set<Long>> existingLinks) {
         int previousIssueCount;
         do {
             previousIssueCount = issueCount(drafts);
             Map<Long, RowDraft> validById = validRowsById(drafts);
+            Set<Long> rejectedIds = drafts.stream()
+                    .filter(draft -> !draft.issues.isEmpty())
+                    .map(draft -> draft.frameId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
             for (RowDraft draft : validById.values()) {
-                for (long linkedId : draft.validValue.linkedFrameIds()) {
-                    if (!existing.contains(linkedId) && !validById.containsKey(linkedId)) {
+                Set<Long> desired = draft.validValue.linkedFrameIds();
+                for (long linkedId : desired) {
+                    if (!existingLinks.containsKey(linkedId) && !validById.containsKey(linkedId)) {
                         draft.issue("linked_frame_ids", "LINKED_FRAME_NOT_FOUND",
                                 "each linked frame must exist or be valid in this file");
                     }
+                }
+                Set<Long> current = existingLinks.getOrDefault(draft.frameId, Set.of());
+                if (changesRejectedLink(current, desired, rejectedIds)) {
+                    draft.issue("linked_frame_ids", "LINKED_FRAME_REJECTED",
+                            "links cannot be changed on a frame whose row was rejected");
                 }
             }
 
@@ -49,6 +61,11 @@ final class CsvFrameLinkGroups {
                 }
             }
         } while (issueCount(drafts) > previousIssueCount);
+    }
+
+    private static boolean changesRejectedLink(Set<Long> current, Set<Long> desired, Set<Long> rejectedIds) {
+        return desired.stream().anyMatch(id -> rejectedIds.contains(id) && !current.contains(id))
+                || current.stream().anyMatch(id -> rejectedIds.contains(id) && !desired.contains(id));
     }
 
     private static int issueCount(List<RowDraft> drafts) {

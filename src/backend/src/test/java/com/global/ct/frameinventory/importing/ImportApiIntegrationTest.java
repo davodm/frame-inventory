@@ -20,6 +20,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -168,6 +170,67 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
             assertThat(output.getAll()).doesNotContain(privateFilename, "Lookers Tower A40");
             assertThat(invalidRows.count()).isEqualTo(initialInvalid + 1);
         });
+    }
+
+    @Test
+    void rejectsBothOccurrencesOfAnIdWhenOneRowHasTheWrongColumnCount() throws Exception {
+        long duplicatedId = 2_200_006_001L;
+        long independentId = 2_200_006_002L;
+        String[] rows = fixture().replace("1234925700", Long.toString(duplicatedId))
+                .replace("2000110255", Long.toString(independentId)).lines().toArray(String[]::new);
+        String csv = String.join("\n", rows[0], rows[1], rows[1] + ",extra", rows[2]);
+
+        long id = jobId(submit(csv, "malformed-duplicate.csv")
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
+        awaitTerminal(id);
+
+        mvc.perform(get("/api/imports/{jobId}", id))
+                .andExpect(jsonPath("$.status").value("COMPLETED_WITH_ERRORS"))
+                .andExpect(jsonPath("$.createdRows").value(1))
+                .andExpect(jsonPath("$.invalidRows").value(2))
+                .andExpect(jsonPath("$.issues[?(@.code == 'DUPLICATE_FRAME_ID')].line",
+                        org.hamcrest.Matchers.contains(2, 3)))
+                .andExpect(jsonPath("$.issues[?(@.code == 'INVALID_COLUMN_COUNT')].frameId",
+                        org.hamcrest.Matchers.contains(duplicatedId)));
+        mvc.perform(get("/api/frames/{frameId}", duplicatedId)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/frames/{frameId}", independentId)).andExpect(status().isOk());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsLinkChangesToAFrameWhoseRowWasRejected(boolean initiallyLinked) throws Exception {
+        long firstId = initiallyLinked ? 2_200_007_003L : 2_200_007_001L;
+        long rejectedPeerId = firstId + 1;
+        String[] rows = fixture().replace("1234925700", Long.toString(firstId))
+                .replace("2000110255", Long.toString(rejectedPeerId)).lines().toArray(String[]::new);
+        String linkedFirst = rows[1].replace(",5123637,,", ",5123637," + rejectedPeerId + ",");
+        String linkedPeer = rows[2].replace(",5123640,,", ",5123640," + firstId + ",");
+        String initial = String.join("\n", rows[0], initiallyLinked ? linkedFirst : rows[1],
+                initiallyLinked ? linkedPeer : rows[2]);
+        long initialId = jobId(submit(initial, "initial-links.csv")
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
+        assertThat(awaitTerminal(initialId).status()).isEqualTo(ImportJobStatus.SUCCEEDED);
+
+        String csv = String.join("\n", rows[0], initiallyLinked ? rows[1] : linkedFirst,
+                (initiallyLinked ? linkedPeer : rows[2]).replace(",LIVE,", ",INVALID,"));
+        long id = jobId(submit(csv, "links-with-rejected-peer.csv")
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString());
+        awaitTerminal(id);
+
+        mvc.perform(get("/api/imports/{jobId}", id))
+                .andExpect(jsonPath("$.status").value("COMPLETED_WITH_ERRORS"))
+                .andExpect(jsonPath("$.updatedRows").value(0))
+                .andExpect(jsonPath("$.invalidRows").value(2))
+                .andExpect(jsonPath("$.issues[0].field").value("linked_frame_ids"));
+        var peer = mvc.perform(get("/api/frames/{frameId}", rejectedPeerId))
+                .andExpect(jsonPath("$.version").value(0));
+        if (initiallyLinked) {
+            peer.andExpect(jsonPath("$.linkedFrameIds[0]").value(firstId));
+        } else {
+            peer.andExpect(jsonPath("$.linkedFrameIds").isEmpty());
+        }
+        mvc.perform(get("/api/frames/{frameId}/history", rejectedPeerId))
+                .andExpect(jsonPath("$.items.length()").value(1));
     }
 
     @Test

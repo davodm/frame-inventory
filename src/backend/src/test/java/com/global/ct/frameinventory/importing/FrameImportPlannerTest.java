@@ -17,7 +17,7 @@ class FrameImportPlannerTest {
     void mergesRowsThatAreCurrentlyLinkedEvenWhenTheCsvRemovesTheLink() throws IOException {
         CsvFrameReader.Result file = new CsvFrameReader(
                 Validation.buildDefaultValidatorFactory().getValidator(),
-                ids -> Set.of())
+                ids -> java.util.Map.of())
                 .read(fixture("valid-legacy-rows.csv"), Set.of("D6", "DLF"));
         CsvFrameReader.ValidRow first = (CsvFrameReader.ValidRow) file.rows().getFirst();
         CsvFrameReader.ValidRow second = (CsvFrameReader.ValidRow) file.rows().get(1);
@@ -35,7 +35,7 @@ class FrameImportPlannerTest {
     void mergesRowsConnectedThroughTheSameExistingPeer() throws IOException {
         CsvFrameReader.Result file = new CsvFrameReader(
                 Validation.buildDefaultValidatorFactory().getValidator(),
-                ids -> Set.of())
+                ids -> java.util.Map.of())
                 .read(fixture("valid-legacy-rows.csv"), Set.of("D6", "DLF"));
         CsvFrameReader.ValidRow first = (CsvFrameReader.ValidRow) file.rows().getFirst();
         CsvFrameReader.ValidRow second = (CsvFrameReader.ValidRow) file.rows().get(1);

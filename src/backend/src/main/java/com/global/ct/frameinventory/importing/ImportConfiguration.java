@@ -1,11 +1,11 @@
 package com.global.ct.frameinventory.importing;
 
-import com.global.ct.frameinventory.frame.Frame;
 import com.global.ct.frameinventory.frame.FrameStore;
 import jakarta.validation.Validator;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,18 +19,17 @@ class ImportConfiguration {
     CsvFrameReader csvFrameReader(Validator validator, FrameStore frames) {
         return new CsvFrameReader(
                 validator,
-                ids -> existingFrameIds(frames, ids));
+                ids -> existingLinks(frames, ids));
     }
 
-    private static Set<Long> existingFrameIds(FrameStore frames, Set<Long> ids) {
-        Set<Long> existing = new HashSet<>();
+    private static Map<Long, Set<Long>> existingLinks(FrameStore frames, Set<Long> ids) {
+        Map<Long, Set<Long>> links = new HashMap<>();
         List<Long> values = new ArrayList<>(ids);
         for (int start = 0; start < values.size(); start += LOOKUP_BATCH_SIZE) {
             int end = Math.min(values.size(), start + LOOKUP_BATCH_SIZE);
-            frames.findByFrameIds(values.subList(start, end)).stream()
-                    .map(Frame::frameId)
-                    .forEach(existing::add);
+            frames.findByFrameIds(values.subList(start, end))
+                    .forEach(frame -> links.put(frame.frameId(), frame.linkedFrameIds()));
         }
-        return Set.copyOf(existing);
+        return Map.copyOf(links);
     }
 }
