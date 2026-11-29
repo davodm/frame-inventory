@@ -1,0 +1,57 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8M7409Q62CMN4A0NHHMVS85",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "docker-compose.yml",
+    "src/backend/build.gradle",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/FrameIndexRebuilder.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/FrameSearchDocument.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/FrameSearchWorker.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/OpenSearchConfiguration.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/OpenSearchFrameIndex.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/OpenSearchFrameSearch.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/OpenSearchHealthIndicator.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/SearchPort.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/SearchUnavailableException.java",
+    "src/backend/src/main/resources/application.yml",
+    "src/backend/src/main/resources/search/frames-v1.mapping.json",
+    "src/backend/src/test/java/com/global/ct/frameinventory/MariaDbIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/search/FrameIndexRebuildIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/search/FrameIndexStartupIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/search/OpenSearchTestConfiguration.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/search/ProxiedOpenSearchTestConfiguration.java"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 150,
+    "cache_creation_tokens": 81079,
+    "cache_read_tokens": 6523704,
+    "output_tokens": 30376,
+    "api_call_count": 50
+  },
+  "redaction": {
+    "replacements": 3,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 1,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
