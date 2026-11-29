@@ -1,0 +1,60 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8M7KACE84FBEM0BTCAA70X7",
+  "session_id": "01a22849-96f2-75a1-b1a7-b9409d8f605a",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T18:03:12.157515Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/persistence/FrameChangeEntity.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/persistence/JpaFrameStore.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/FrameIndexRebuilder.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/FrameOutboxIndexer.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/FrameSearchWorker.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/OpenSearchFrameIndex.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/SearchIndexGenerations.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/search/SearchOutbox.java",
+    "src/backend/src/main/resources/db/migration/V4__add_frame_search_outbox.sql",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/search/FrameIndexRebuildIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/search/FrameIndexStartupIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/search/FrameSearchSyncStoreIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/FullInventoryImportIntegrationTest.java"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "3cb905d55f34",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 120,
+    "cache_creation_tokens": 59071,
+    "cache_read_tokens": 7477936,
+    "output_tokens": 37969,
+    "api_call_count": 40
+  },
+  "session_token_usage": {
+    "input_tokens": 497,
+    "cache_creation_tokens": 218208,
+    "cache_read_tokens": 14786619,
+    "output_tokens": 80094,
+    "api_call_count": 105
+  },
+  "redaction": {
+    "replacements": 3,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 1,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 4
+  }
+}

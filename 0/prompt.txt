@@ -1,0 +1,15 @@
+let's plan ahead for Search synchronization in three parts and each need t
+
+1. add the opensearch-java client; a SearchPort interface and OpenSearchFrameSearch; the index mapping; keyword fields for filters; startup rebuild; OpenSearch health indicator; testcontainers OpenSearch test: rebuild from a few frames, then the alias points at the new index.
+2. Flyway adding search_outbox; FrameService and ImportService insert the frame’s id into search_outbox in the same transaction as each create, update and imported row; an indexer; Tests: an edit becomes searchable; a stale version is ignored; if OpenSearch is down during an edit, the change is indexed after it comes back
+3. add api GET /api/frames through SearchPort: q as a multi-field match with fuzziness, filters as term filters, paging (max 100) and sorting, and filter counts from aggregations in the same response. A 2-second timeout. If OpenSearch is unavailable, return 503 ProblemDetail "Search is temporarily unavailable" and record a metric. Tests: @WebMvcTest for the response shape and the 503, plus Testcontainers tests for q with a typo, each filter, paging and counts
+
+-implementation is based on decision we've made, correct me anywhere if i'm wrong
+
+-consider all aspects and details in plan
+
+-do the test properly, and also commit in each part
+
+---
+
+approved, proceed please
