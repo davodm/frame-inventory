@@ -1,79 +1,72 @@
 # Frame Inventory
 
-From the repository root, start the frame-inventory stack with Docker Compose.
+Give Docker at least 4 GB of memory. From the repository root, run:
 
 ```bash
 docker compose up --build
 ```
 
-Open <http://127.0.0.1:3000> once the services are healthy. The first build downloads the base images and application dependencies. The direct API is available at <http://127.0.0.1:8080/api/health>.
+Open [http://localhost:3000](http://localhost:3000). In **Import CSV**, choose [`data/inventory_frame.csv`](data/inventory_frame.csv) and click **Upload CSV**. Wait for the report. A fresh database reports 1,000 created frames.
 
-## Modules
+Search can return `503` briefly on first start while the backend builds the first search index.
 
-| Module    | Stack                               | Path            |
-|-----------|-------------------------------------|-----------------|
-| backend   | Java 21, Spring Boot 3.5, Gradle    | `src/backend/`  |
-| frontend  | React 19, Vite, TypeScript          | `src/frontend/` |
+## What's included
 
-## Services
+- Search the inventory by text and filters, with facet counts and paginated results.
+- Create a draft and edit existing frame attributes.
+- Upload CSV files through the app and see job progress, row counts, and validation issues. Reimporting the bundled file immediately reports 1,000 unchanged rows.
+- View a frame's change history, including the actor, field changes, and links to import reports.
 
-`docker compose up` starts the application and its selected dependencies:
+## Architecture
 
-| Service               | Host port | Container port | Notes                                                  |
-|-----------------------|-----------|----------------|--------------------------------------------------------|
-| frontend              | 3000      | 80             | nginx serves the frontend build and proxies `/api`    |
-| backend               | 8080      | 8080           | Frame API and search health                            |
-| mariadb               |           | 3306           | Authoritative frame and history data                   |
-| opensearch            |           | 9200           | Frame-search read model, security disabled locally     |
+The React and TypeScript frontend is served by nginx, which proxies `/api` to the Java 21 and Spring Boot backend. MariaDB is the source of truth for frames, history, and import jobs. Spring Data JPA handles persistence and Flyway owns the schema.
 
-Published ports bind to `127.0.0.1`. For direct database and OpenSearch access from the host, run `docker compose -f docker-compose.yml -f compose.debug.yaml up --build` to also publish ports 3306 and 9200.
+Each frame change writes the frame, its audit event, and an outbox entry in one MariaDB transaction. A background worker reads the outbox and updates OpenSearch, the search read model. On startup the worker rebuilds a candidate index from MariaDB, catches up on writes, and checks frame IDs and versions before switching the search alias. [Search synchronization and rebuild decisions](docs/DECISIONS.md#2026-11-29--frame-search-with-opensearch)
 
-### Credentials
+The UI and API listen on loopback ports 3000 and 8080. The optional [debug overlay](compose.debug.yaml) also binds MariaDB and OpenSearch to loopback on ports 3306 and 9200. [Runtime and container decisions](docs/DECISIONS.md#2026-11-29--runtime-and-containers)
 
-| Service               | User       | Password       | Database         |
-|-----------------------|------------|----------------|------------------|
-| mariadb               | `app`      | `app`          | `frames`         |
-| opensearch            | n/a (security disabled)                                |
+## Main decisions and trade-offs
 
-## Observed memory use
+- **Frame persistence.** One versioned JPA entity maps the frame and its location, format, and commercial tables. The shared version covers edits to any group. Loading the entity brings those groups together, which favors aggregate reads over selective fetching. [Persistence model](docs/DECISIONS.md#2026-11-28--frame-persistence-model) · [JPA mapping](docs/DECISIONS.md#2026-11-29--jpa-mapping-for-the-frame-aggregate)
+- **Edits and audit history.** New UI frames start as drafts. Edits use `ETag` and `If-Match` so concurrent writers cannot silently overwrite each other. If someone else saves first, the editor preserves unsaved input and asks the operator to review the current frame. Field diffs are stored with the frame mutation, and the application maintains the list of audited fields. [API conventions](docs/DECISIONS.md#2026-11-29--api-conventions) · [History design](docs/DECISIONS.md#2026-11-29--history-design) · [Edit form decisions](docs/DECISIONS.md#2026-11-29--frontend-approach-and-scope)
+- **Imports.** One worker processes jobs serially. Independent valid groups can commit even when other rows are invalid. Linked changes commit together, and unchanged rows leave versions and history intact. A restart marks interrupted jobs failed. The operator can submit the file again. [CSV import decisions](docs/DECISIONS.md#2026-11-29--csv-import)
+- **Search availability.** Keeping OpenSearch off the write path lets create, edit, import, detail, and history continue during a search outage. Search is eventually consistent. Read frame detail to see a committed change while the index catches up. [Search architecture](docs/DECISIONS.md#2026-11-28--search-architecture) · [Outbox and availability decisions](docs/DECISIONS.md#2026-11-29--frame-search-with-opensearch)
 
-Measured on Docker Desktop with a Linux ARM64 VM and 15.6 GiB available to Docker. The uncached build of both application images peaked at **1,144 MiB** of sampled BuildKit memory. The builder's cgroup peak was **2,838 MiB**, including filesystem cache.
+## Tests and smoke check
 
-Runtime peaks were sampled with `docker stats` at roughly two-second intervals, excluding inactive filesystem cache. The rebuild started with an empty OpenSearch volume and 1,002 frames in MariaDB, including the 1,000 imported frames.
+GitHub Actions runs the backend and frontend checks and a separate Compose smoke job on pushes and pull requests to `main`. The Compose job prints the container logs on failure. [CI workflow](.github/workflows/ci.yml)
 
-| Service | Full CSV import | Index rebuild |
-|---|---:|---:|
-| nginx | 15.7 MiB | 15.3 MiB |
-| Spring Boot | 474.8 MiB | 436.7 MiB |
-| MariaDB | 129.4 MiB | 130.2 MiB |
-| OpenSearch | 959.3 MiB | 941.3 MiB |
+From the repository root, run the backend suite with Java 21 and Docker running. The tests start MariaDB and OpenSearch through Testcontainers.
 
-Compose leaves container memory limits unset. The Spring Boot and OpenSearch maximum heaps are 384 MiB and 512 MiB respectively.
+```bash
+(cd src/backend && ./gradlew test)
+```
 
-## Smoke test
+Run the frontend checks with Node.js 22 or a newer supported version.
 
-1. Check service health with `docker compose ps`. Check [backend readiness](http://127.0.0.1:8080/actuator/health/readiness) and [search readiness](http://127.0.0.1:8080/actuator/health/search). Search returns `503` until the first index is ready. Writes, imports, detail, and history use MariaDB throughout.
-2. In the UI, open **Import CSV**, select [inventory_frame.csv](data/inventory_frame.csv), and upload it. Expect 1,000 created rows on a fresh database and 1,000 unchanged rows if you immediately upload the same file again.
-3. Open **Frames**, search for **Waterloo**, and open a result. View its history and reload that page to check the direct browser route. Create a draft, edit it, and verify the new history entry.
+```bash
+(cd src/frontend && npm ci && npm test && npm run lint && npm run build)
+```
 
-The backend rebuilds the search index in the background on startup. To repair the projection, restart the backend. The new index replaces the active one after verification. Inspect `/actuator/metrics/frame.search.unavailable` for failed search requests.
+With Compose running, run the smoke script from a second terminal. It requires Bash, `curl`, and `jq`. It uploads the supplied CSV through nginx, checks the import report and search visibility, then creates and edits a draft and checks its history. Use a fresh stack for the initial-import check. The script writes data to the target stack.
 
-The stack was verified on fresh ARM64 volumes, including proxy request limits, search recovery, browser reloads, and the debug overlay. The live test used alternate loopback ports to leave existing services running. The checked-in port mappings were verified with `docker compose config`. All base images publish AMD64 variants, but the local Docker VM returned an executable-format error when running AMD64 containers, so AMD64 runtime verification remains open.
+```bash
+bash scripts/smoke.sh
+```
 
-## Running modules without Docker
+Set `SMOKE_FRONTEND_URL` and `SMOKE_BACKEND_URL` if you use different host ports. For a browser check, search for **Waterloo** after importing, open a result's history, and reload that page directly. [Test coverage](docs/TEST-COVERAGE.md)
 
-### Backend
+Use `docker compose ps` to check container status. The backend exposes separate checks for MariaDB readiness and search availability. [Backend readiness](http://localhost:8080/actuator/health/readiness) · [Search readiness](http://localhost:8080/actuator/health/search)
 
-Start MariaDB and OpenSearch when running the backend outside Compose:
+<details>
+<summary>Local development and measured Docker memory</summary>
+
+With the Compose frontend stopped, run the Vite dev server with `npm ci` and `npm run dev` in `src/frontend`. Vite proxies to the backend on loopback port 8080.
+
+To run Spring Boot outside Compose, start MariaDB and OpenSearch with the debug overlay. These are the default local connection settings.
 
 ```bash
 docker compose -f docker-compose.yml -f compose.debug.yaml up -d mariadb opensearch
-```
-
-The values below match the local Compose service. Supply different environment
-variables for another database.
-
-```bash
 cd src/backend
 SPRING_DATASOURCE_URL=jdbc:mariadb://localhost:3306/frames \
 SPRING_DATASOURCE_USERNAME=app \
@@ -82,12 +75,36 @@ OPENSEARCH_URL=http://localhost:9200 \
 ./gradlew bootRun
 ```
 
-### Frontend
+On Docker Desktop's ARM64 VM, an uncached build peaked at 1,144 MiB of sampled BuildKit memory and 2,838 MiB in the builder's cgroup including filesystem cache. Runtime peaks below were sampled about every two seconds, excluding inactive filesystem cache. The rebuild used 1,002 frames and an empty OpenSearch volume.
 
-Start the backend on `127.0.0.1:8080`. If it runs in Compose, start the backend service without the nginx frontend so Vite can use port 3000.
+| Service | Full CSV import | Index rebuild |
+| --- | ---: | ---: |
+| nginx | 15.7 MiB | 15.3 MiB |
+| Spring Boot | 474.8 MiB | 436.7 MiB |
+| MariaDB | 129.4 MiB | 130.2 MiB |
+| OpenSearch | 959.3 MiB | 941.3 MiB |
+
+Compose leaves container limits unset. The Spring Boot and OpenSearch maximum heaps are 384 MiB and 512 MiB. The ARM64 stack was checked with fresh volumes, including browser reloads, the debug overlay, proxy request limits, and search recovery.
+
+</details>
+
+## How I worked with AI
+
+## Entire checkpoints
+
+Install the Entire CLI and use a full clone of this repository. From the repository root, list available checkpoints and open a published example. [Entire CLI](https://github.com/entireio/cli)
 
 ```bash
-cd src/frontend
-npm install
-npm run dev
+entire checkpoint list
+entire checkpoint explain 0500ebfacf7a89086c80ed29d45c69b47b1ac0ca
 ```
+
+Pass a checkpoint ID or commit SHA to open a different entry. Commits with captured sessions have an `Entire-Checkpoint` trailer. This repository stores checkpoint data in Git refs under `refs/entire/checkpoints/`. [Entire checkpoint storage](https://github.com/entireio/cli#agent-sessions)
+
+## Known limitations
+
+- Permanent search outbox failures are retained for inspection. Rebuilding can restore the search document. Replay of individual failed entries is unimplemented.
+- ARM64 Compose was verified. AMD64 runtime verification remains open after an executable-format error in the local test environment.
+- Direct verification remains open for paging through an edit in the active index, crashing after indexing before outbox acknowledgment, and restarting around the alias switch.
+
+See the [requirements check](docs/REQUIREMENTS-CHECK.md) for evidence, submission status, and the remaining verification steps.
