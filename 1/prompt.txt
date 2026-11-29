@@ -1,0 +1,5 @@
+let's go next, implement the CSV reading and validation half of the "CSV import" decision with Apache Commons CSV (handle a UTF-8 BOM): strict header check (required mapped columns, allowed ignored columns, reject unknown, duplicate or blank headers → 422); map each row to the same validated write model the API uses, or to row issues (line, frameId, field, stable code, safe message); a whole-file pass that marks every occurrence of a duplicated frame_id invalid; reserved-range check; coordinate rules; link lists split, with the self-reference removed; and link groups built for the next step. Unit tests with real rows copied from the CSV, a zero-padded site_no and a blank impact_weight.
+
+---
+
+yes plan proceed

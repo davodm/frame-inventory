@@ -3,12 +3,22 @@
   "checkpoint_id": "01M8KEAZXH1BRH99GYXBRF5BX0",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 1,
+  "checkpoints_count": 3,
   "files_touched": [
+    "src/backend/build.gradle",
     "src/backend/src/main/java/com/global/ct/frameinventory/frame/ApiProblemAdvice.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/CreateFrameRequest.java",
     "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameRequestFields.java",
     "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameService.java",
-    "src/backend/src/test/java/com/global/ct/frameinventory/frame/ApiProblemAdviceTest.java"
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameWriteInput.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameWriteRules.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/ReplaceFrameRequest.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/CsvFrameReader.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/CsvHeaderValidationException.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/ApiProblemAdviceTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/CsvFrameReaderTest.java",
+    "src/backend/src/test/resources/importing/linked-legacy-rows.csv",
+    "src/backend/src/test/resources/importing/valid-legacy-rows.csv"
   ],
   "sessions": [
     {
@@ -17,8 +27,22 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 147,
+    "cache_creation_tokens": 146686,
+    "cache_read_tokens": 5362153,
+    "output_tokens": 43123,
+    "api_call_count": 49
+  },
   "redaction": {
     "replacements": 5,
     "layers": {

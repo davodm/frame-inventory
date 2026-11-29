@@ -1,0 +1,63 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8KEAZXH1BRH99GYXBRF5BX0",
+  "session_id": "01a22520-3a3c-70c2-a89f-abbe6a57a3c3",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T10:41:44.880125Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    "src/backend/build.gradle",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/ApiProblemAdvice.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/CreateFrameRequest.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameRequestFields.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameService.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameWriteInput.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameWriteRules.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/ReplaceFrameRequest.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/CsvFrameReader.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/CsvHeaderValidationException.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/ApiProblemAdviceTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/CsvFrameReaderTest.java",
+    "src/backend/src/test/resources/importing/linked-legacy-rows.csv",
+    "src/backend/src/test/resources/importing/valid-legacy-rows.csv"
+  ],
+  "agent": "Codex",
+  "model": "gpt-5.6-sol",
+  "turn_id": "1621f0d4a7f6",
+  "checkpoint_transcript_start": 127,
+  "transcript_lines_at_start": 127,
+  "compact_transcript_start": 16,
+  "token_usage": {
+    "input_tokens": 147,
+    "cache_creation_tokens": 146686,
+    "cache_read_tokens": 5362153,
+    "output_tokens": 43123,
+    "api_call_count": 49
+  },
+  "session_token_usage": {
+    "input_tokens": 371,
+    "cache_creation_tokens": 249814,
+    "cache_read_tokens": 5911979,
+    "output_tokens": 60257,
+    "api_call_count": 63
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 4
+  }
+}
