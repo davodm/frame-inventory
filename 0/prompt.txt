@@ -1,0 +1,16 @@
+let's go next, plan to add testcontainers integration tests:
+
+1. data/inventory_frame.csv into an empty database → SUCCEEDED, created=1000, and exactly 2 frame links
+2. importing it again -> unchanged=1000, no new frame_change rows, no version changes
+3. a fixture with impact_weight changed for frame 1234604983 → updated=1 with that field in history
+4. a fixture with one invalid latitude -> COMPLETED_WITH_ERRORS, invalid=1 with the correct line, everything else imported
+5. a fixture with a duplicated frame_id -> both rows invalid
+6. a new frame_id ≥ 3,000,000,000 → invalid.
+
+-Report the total time and query count for item 1.
+
+-correct me if i'm wrong
+
+---
+
+Please implement the plan.
