@@ -2,6 +2,7 @@ package com.global.ct.frameinventory.frame.search;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.global.ct.frameinventory.MariaDbIntegrationTest;
 import com.global.ct.frameinventory.frame.Frame;
@@ -16,6 +17,8 @@ import com.global.ct.frameinventory.frame.FrameStatus;
 import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameWrite;
 import java.io.IOException;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -23,11 +26,13 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.opensearch.client.opensearch.OpenSearchClient;
 import org.opensearch.client.opensearch._types.Refresh;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @SpringBootTest
 @Import(OpenSearchTestConfiguration.class)
@@ -38,6 +43,10 @@ class FrameIndexRebuildIntegrationTest extends MariaDbIntegrationTest {
     @Autowired SearchPort search;
     @Autowired OpenSearchClient openSearch;
     @Autowired OpenSearchFrameIndex index;
+    @Autowired FrameOutboxIndexer indexer;
+    @Autowired SearchOutbox outbox;
+    @Autowired SearchIndexGenerations generations;
+    @Autowired JdbcTemplate jdbc;
 
     @Test
     void publishesVerifiedRebuildsThroughTheAlias() throws Exception {
@@ -85,6 +94,65 @@ class FrameIndexRebuildIntegrationTest extends MariaDbIntegrationTest {
                     assertThat(frame.version()).isZero();
                     assertThat(frame.siteName()).isEqualTo("Active station");
                 });
+    }
+
+    @ParameterizedTest(name = "alias already moved: {0}")
+    @ValueSource(booleans = {false, true})
+    void aFreshWorkerRecoversFromPersistedCutoverState(boolean aliasAlreadyMoved) throws Exception {
+        long existingFrame = aliasAlreadyMoved ? 10_031L : 10_021L;
+        long pendingFrame = existingFrame + 1;
+        save(existingFrame, "Frame available before cutover");
+        var previous = backfillIndex();
+        publishVerified(previous);
+        var candidate = backfillIndex();
+        rebuild.verify(candidate);
+        if (aliasAlreadyMoved) {
+            index.publish(candidate.name);
+        }
+        String activeAtRestart = aliasAlreadyMoved ? candidate.name : previous.name;
+        String inactiveAtRestart = aliasAlreadyMoved ? previous.name : candidate.name;
+        assertThat(retirementTime(activeAtRestart)).isNull();
+        assertThat(retirementTime(inactiveAtRestart)).isNull();
+
+        save(pendingFrame, "Frame committed during cutover");
+        // Keep the next build from publishing until the startup state has been observed.
+        assertThat(jdbc.update("""
+                UPDATE search_outbox SET next_attempt_at = DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 1 HOUR)
+                WHERE frame_id = ?
+                """, pendingFrame)).isEqualTo(1);
+
+        var worker = new FrameSearchWorker(rebuild, index, generations, indexer, outbox);
+        try {
+            worker.start();
+            try {
+                await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+                    assertThat(retirementTime(inactiveAtRestart)).isNotNull();
+                    assertThat(index.activeIndex()).isEqualTo(activeAtRestart);
+                    assertThat(retirementTime(activeAtRestart)).isNull();
+                    assertThat(search.search(SearchPort.Criteria.browse(100)).items())
+                            .extracting(SearchPort.Summary::frameId)
+                            .contains(existingFrame).doesNotContain(pendingFrame);
+                });
+            } finally {
+                jdbc.update("UPDATE search_outbox SET next_attempt_at = UTC_TIMESTAMP(6) WHERE frame_id = ?",
+                        pendingFrame);
+            }
+
+            await().atMost(Duration.ofSeconds(15)).untilAsserted(() -> {
+                assertThat(index.activeIndex()).isNotNull().isNotIn(previous.name, candidate.name);
+                assertThat(retirementTime(activeAtRestart)).isNotNull();
+                assertThat(openSearch.indices().exists(request -> request.index(activeAtRestart)).value()).isTrue();
+                assertThat(search.search(SearchPort.Criteria.browse(100)).items())
+                        .extracting(SearchPort.Summary::frameId).contains(existingFrame, pendingFrame);
+            });
+        } finally {
+            worker.stop();
+        }
+    }
+
+    private Timestamp retirementTime(String indexName) {
+        return jdbc.queryForObject("SELECT retire_after FROM search_index_generation WHERE index_name = ?",
+                Timestamp.class, indexName);
     }
 
     private List<String> stationNames() {

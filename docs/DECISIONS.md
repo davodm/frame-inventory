@@ -255,7 +255,7 @@ Serve `GET /api/frames` from OpenSearch. Keep MariaDB authoritative for frame de
 
 **Verification**
 
-Exercise the design against real MariaDB and OpenSearch. Cover exact and mistyped queries, postcode normalization, nullable drafts, filter counts, stable cursor paging through concurrent edits, and expiry. Verify atomic rollback, no-op writes, link peers, partial bulk failures, duplicate and out-of-order deliveries, and a crash after indexing but before acknowledgement. Start the backend with OpenSearch down and verify that search returns `503` while edits and imports commit. Restore OpenSearch and verify automatic catch-up. Rebuild with concurrent writes, repair a corrupted document, and restart around the alias swap.
+Exercise the design against real MariaDB and OpenSearch. Cover exact and mistyped queries, postcode normalization, nullable drafts, filter counts, stable cursor paging through concurrent edits, and expiry. Verify atomic rollback, no-op writes, link peers, partial bulk failures, duplicate and out-of-order deliveries, and recovery from the persisted state left by a crash after indexing but before acknowledgement. Start the backend with OpenSearch down and verify that search returns `503` while edits and imports commit. Restore OpenSearch and verify automatic catch-up. Rebuild with concurrent writes and repair a corrupted document. Start a fresh worker from the persisted states immediately before the alias moves and immediately after it moves but before the previous generation is retired.
 
 ### 2026-11-29 — Frontend approach and scope
 
