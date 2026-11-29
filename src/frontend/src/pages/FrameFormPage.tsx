@@ -129,7 +129,7 @@ function FrameEditor({ original, reload }: { original?: EditFrame; reload?: () =
   const [errors, setErrors] = useState<FormErrors>({})
   const [touched, setTouched] = useState<Partial<Record<FieldName, boolean>>>({})
   const [formError, setFormError] = useState<unknown>()
-  const [conflict, setConflict] = useState(false)
+  const [saveConflict, setSaveConflict] = useState(false)
   const [confirmReload, setConfirmReload] = useState(false)
   const reloadFrame = useMutation({ mutationFn: reload })
   const edit = baseline.edit
@@ -139,6 +139,7 @@ function FrameEditor({ original, reload }: { original?: EditFrame; reload?: () =
   const dirty = stringify(prepared.body) !== stringify(baseline.body)
     || (Object.keys(prepared.errors).length > 0
       && Object.keys(prepared.errors).some((key) => values[key as FieldName] !== baseline.original[key as FieldName]))
+  const newer = original && edit && original.frame.version > edit.frame.version ? original : undefined
   const status = edit?.frame.status ?? 'DRAFT'
 
   const save = useMutation({
@@ -155,6 +156,7 @@ function FrameEditor({ original, reload }: { original?: EditFrame; reload?: () =
       void client.invalidateQueries({ queryKey: frameOptionsQuery.queryKey })
     },
   })
+  const conflict = saveConflict || (newer !== undefined && dirty && !save.isPending)
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -173,7 +175,7 @@ function FrameEditor({ original, reload }: { original?: EditFrame; reload?: () =
       },
       onError: (error) => {
         if (edit && error instanceof ApiError && error.status === 412) {
-          setConflict(true)
+          setSaveConflict(true)
           return
         }
         if (error instanceof ApiError && error.fieldErrors.length) {
@@ -193,19 +195,23 @@ function FrameEditor({ original, reload }: { original?: EditFrame; reload?: () =
     })
   }
 
+  function adopt(latest: EditFrame) {
+    const next = snapshot(latest)
+    setBaseline(next)
+    setValues(next.original)
+    setSaveConflict(false)
+    setConfirmReload(false)
+    setErrors({})
+    setTouched({})
+    setFormError(undefined)
+  }
+
   function discardAndReload() {
-    reloadFrame.mutate(undefined, {
-      onSuccess: (latest) => {
-        const next = snapshot(latest)
-        setBaseline(next)
-        setValues(next.original)
-        setConflict(false)
-        setConfirmReload(false)
-        setErrors({})
-        setTouched({})
-        setFormError(undefined)
-      },
-    })
+    reloadFrame.mutate(undefined, { onSuccess: adopt })
+  }
+
+  if (newer && !dirty && !save.isPending && !reloadFrame.isPending) {
+    adopt(newer)
   }
 
   return (

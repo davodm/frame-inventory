@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation, useOutletContext } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -10,6 +10,7 @@ import { AppShell } from './components/AppShell'
 import type { AppShellContext } from './components/AppShell'
 import type { Frame, FrameHistoryItem, FrameOptions, FrameSearchResponse } from './api/frames'
 import type { ImportJob } from './api/imports'
+import { frameDetailQuery } from './frameQueries'
 
 const frameId = '3000000000'
 const updatedAt = '2026-06-15T12:00:00Z'
@@ -95,7 +96,7 @@ function CurrentPath() {
 
 function renderAt(path: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <App />
@@ -103,6 +104,7 @@ function renderAt(path: string) {
       </MemoryRouter>
     </QueryClientProvider>,
   )
+  return { ...view, client }
 }
 
 describe('app routes', () => {
@@ -236,6 +238,66 @@ describe('frame form', () => {
     expect(description.value).toBe('My unsaved edit')
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes and reload' }))
     await waitFor(() => expect(description.value).toBe(frame.description))
+    expect(save.disabled).toBe(true)
+  })
+
+  const latestFrame = {
+    ...frame, description: 'Updated elsewhere', version: 2,
+    location: { ...frame.location, siteName: 'Updated site' },
+  }
+  const latestEtag = `"frame-${frameId}-v2"`
+  const conflictMessage = 'This frame changed while you were editing it.'
+
+  async function refetchLatestFrame(client: QueryClient) {
+    api.mockImplementation(async (path, init) => {
+      if (path !== `/api/frames/${frameId}`) return defaultApi(path)
+      if (init?.method === 'PUT') return Response.json({ ...latestFrame, version: 3 })
+      return Response.json(latestFrame, { headers: { ETag: latestEtag } })
+    })
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: frameDetailQuery(frameId).queryKey })
+    })
+  }
+
+  it.each(['untouched', 'undone'])('adopts a newer frame and ETag when an edit is %s', async (state) => {
+    const { client } = renderAt(`/frames/${frameId}/edit`)
+    const description = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Description' })
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save changes' })
+    if (state === 'undone') {
+      fireEvent.change(description, { target: { value: 'Temporary edit' } })
+      expect(save.disabled).toBe(false)
+      fireEvent.change(description, { target: { value: frame.description } })
+    }
+    expect(save.disabled).toBe(true)
+
+    await refetchLatestFrame(client)
+
+    await waitFor(() => expect(description.value).toBe(latestFrame.description))
+    expect(screen.queryByText(conflictMessage)).toBeNull()
+    expect(save.disabled).toBe(true)
+    fireEvent.change(description, { target: { value: 'My next edit' } })
+    fireEvent.click(save)
+    await screen.findByRole('heading', { name: `Frame ${frameId}` })
+    const write = api.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1]
+    expect(new Headers(write?.headers).get('If-Match')).toBe(latestEtag)
+    expect(JSON.parse(String(write?.body)).location.siteName).toBe(latestFrame.location.siteName)
+  })
+
+  it('preserves a dirty edit and shows the conflict banner until the edit is undone', async () => {
+    const { client } = renderAt(`/frames/${frameId}/edit`)
+    const description = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Description' })
+    const save = screen.getByRole<HTMLButtonElement>('button', { name: 'Save changes' })
+    fireEvent.change(description, { target: { value: 'My unsaved edit' } })
+
+    await refetchLatestFrame(client)
+
+    expect(await screen.findByText(conflictMessage)).toBeTruthy()
+    expect(description.value).toBe('My unsaved edit')
+    expect(save.disabled).toBe(true)
+
+    fireEvent.change(description, { target: { value: frame.description } })
+    expect(description.value).toBe(latestFrame.description)
+    expect(screen.queryByText(conflictMessage)).toBeNull()
     expect(save.disabled).toBe(true)
   })
 
