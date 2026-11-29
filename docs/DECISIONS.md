@@ -251,6 +251,28 @@ Serve `GET /api/frames` from OpenSearch. Keep MariaDB authoritative for frame de
 
 Exercise the design against real MariaDB and OpenSearch. Cover exact and mistyped queries, postcode normalization, nullable drafts, filter counts, stable cursor paging through concurrent edits, and expiry. Verify atomic rollback, no-op writes, link peers, partial bulk failures, duplicate and out-of-order deliveries, and a crash after indexing but before acknowledgement. Start the backend with OpenSearch down and verify that search returns `503` while edits and imports commit. Restore OpenSearch and verify automatic catch-up. Rebuild with concurrent writes, repair a corrupted document, and restart around the alias swap.
 
+### 2026-11-29 — Frontend approach and scope
+
+**Status:** Accepted
+
+Use Direction A from the [design system](../design-system/README.md). A filter sidebar and a wide inventory table support scanning and comparing frames. Give frame detail, editing, and the history timeline dedicated space. Direction B keeps the list visible while an operator inspects successive frames, but narrows the editor and makes frame switching during an unsaved edit more complex.
+
+**User workflows and scope**
+
+- Deliver frame search, add, edit, user-driven CSV upload, and frame history. Keep search text and filters in the URL so returning from a frame restores the search and operators can bookmark or share it. Give CSV upload a visible entry point and show the job outcome, row counts, and reported issues, including partial success.
+- Share one sectioned form between add and edit, with Basics, Location and site, Format, and Commercial sections. Use **Create draft** and **Save changes** as the respective actions. Display status as read-only and show the status reason field when the existing status requires it. Drafts can be incomplete, and routine edits can jump directly to the relevant section. The prototype's five-step wizard adds navigation and a review step without a corresponding lifecycle transition.
+- Defer the map view, master data screens, external-ID editing, and saved-search management. Keep location details and read-only external references on frame detail, and keep external-reference values searchable. Use `/api/meta/options` for format choices and region and town suggestions. Carry existing external references in the full edit payload because an empty list clears them.
+
+**Server state, form state, and validation**
+
+- Use TanStack Query with typed `fetch` functions in `src/api/`. It provides shared caching and targeted invalidation for search, detail, options, and history, and manages import polling until the job reaches a terminal state. With plain `fetch` and component state, each workflow would manage those refresh and polling behaviours itself.
+- After a save, show authoritative frame detail while the search projection catches up. Use the detail response's `ETag` for `If-Match` and fetch the frame again after a successful edit to obtain its current `ETag`. On `412 Precondition Failed`, preserve unsaved values so the operator can review the current frame before retrying.
+- Use controlled inputs for the shared form's fixed field set. A form library would become useful if dynamic fields or tracking touched and changed fields became substantial. Give immediate feedback for simple input errors such as an incomplete coordinate pair. The backend owns field and business validation. Display `ProblemDetail` field errors next to the corresponding inputs and show other failures at form level.
+
+**Audit attribution**
+
+Offer an **Acting as** selector in the top bar with **Anonymous** and two labelled demo operators. Default to Anonymous and remember the choice for the tab session. Omit `X-User` for Anonymous and send the selected alias on create, edit, and CSV upload. Two aliases let a reviewer exercise distinct actors in history without accounts. The selector supplies audit attribution only, and each Import Job retains the actor selected at submission.
+
 ## AI review log
 
 ### 2026-11-29 — Frame API review follow-up
