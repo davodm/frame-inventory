@@ -33,6 +33,21 @@ Published ports bind to `127.0.0.1`. For direct database and OpenSearch access f
 | mariadb               | `app`      | `app`          | `frames`         |
 | opensearch            | n/a (security disabled)                                |
 
+## Observed memory use
+
+Measured on Docker Desktop with a Linux ARM64 VM and 15.6 GiB available to Docker. The uncached build of both application images peaked at **1,144 MiB** of sampled BuildKit memory. The builder's cgroup peak was **2,838 MiB**, including filesystem cache.
+
+Runtime peaks were sampled with `docker stats` at roughly two-second intervals, excluding inactive filesystem cache. The rebuild started with an empty OpenSearch volume and 1,002 frames in MariaDB, including the 1,000 imported frames.
+
+| Service | Full CSV import | Index rebuild |
+|---|---:|---:|
+| nginx | 15.7 MiB | 15.3 MiB |
+| Spring Boot | 474.8 MiB | 436.7 MiB |
+| MariaDB | 129.4 MiB | 130.2 MiB |
+| OpenSearch | 959.3 MiB | 941.3 MiB |
+
+Compose leaves container memory limits unset. The Spring Boot and OpenSearch maximum heaps are 384 MiB and 512 MiB respectively.
+
 ## Smoke test
 
 Once the stack is up:
