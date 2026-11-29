@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.global.ct.frameinventory.MariaDbIntegrationTest;
 import com.global.ct.frameinventory.frame.FrameChangeSource;
 import com.global.ct.frameinventory.frame.FrameStore;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -54,8 +55,17 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private MeterRegistry metrics;
+
     @Test
     void acceptsProcessesAndReportsARealCsvThenLeavesAnIdenticalReimportUnchanged() throws Exception {
+        var createdRows = metrics.get("frame.import.rows").tag("outcome", "created").counter();
+        var unchangedRows = metrics.get("frame.import.rows").tag("outcome", "unchanged").counter();
+        var duration = metrics.get("frame.import.duration").timer();
+        double initialCreated = createdRows.count();
+        double initialUnchanged = unchangedRows.count();
+        long initialJobs = duration.count();
         String csv = fixture()
                 .replace("1234925700", Long.toString(FIRST_VALID_ID))
                 .replace("2000110255", Long.toString(SECOND_VALID_ID));
@@ -109,10 +119,17 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
         assertThat(repeated.updatedRows()).isZero();
         assertThat(repeated.unchangedRows()).isEqualTo(2);
         assertThat(frames.findHistory(FIRST_VALID_ID)).hasSize(1);
+        await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> {
+            assertThat(createdRows.count()).isEqualTo(initialCreated + 2);
+            assertThat(unchangedRows.count()).isEqualTo(initialUnchanged + 2);
+            assertThat(duration.count()).isEqualTo(initialJobs + 2);
+        });
     }
 
     @Test
     void completesWithErrorsWhileCommittingIndependentValidRows(CapturedOutput output) throws Exception {
+        var invalidRows = metrics.get("frame.import.rows").tag("outcome", "invalid").counter();
+        double initialInvalid = invalidRows.count();
         long validId = 2_200_002_001L;
         long unusedReservedId = 3_900_000_001L;
         String csv = fixture()
@@ -149,6 +166,7 @@ class ImportApiIntegrationTest extends MariaDbIntegrationTest {
             assertThat(entry.path("invalidRows").asInt()).isEqualTo(1);
             assertThat(entry.path("durationMs").isNumber()).isTrue();
             assertThat(output.getAll()).doesNotContain(privateFilename, "Lookers Tower A40");
+            assertThat(invalidRows.count()).isEqualTo(initialInvalid + 1);
         });
     }
 

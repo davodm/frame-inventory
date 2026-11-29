@@ -232,7 +232,7 @@ Serve `GET /api/frames` from OpenSearch. Keep MariaDB authoritative for frame de
 
 - In `FrameStore.save` and `FrameStore.importGroup`, enqueue the business frame ID and version in a Flyway-managed outbox in the same transaction as each changed frame and its immutable Frame Change. Include affected link peers. Unchanged, invalid, and rolled-back writes create no outbox work.
 - Poll pending rows in bounded batches using an execution loop independent of the CSV import worker. Read each frame and its version from the same committed snapshot, build a complete document, and bulk-index outside the MariaDB transaction. Set the strict OpenSearch external version to the version actually read plus one so frame version `0` starts at external version `1`. Acknowledge each successful bulk item or confirmed external-version conflict individually. Retries and out-of-order delivery therefore converge to the latest state. A future hard delete must advance the version and leave a durable tombstone excluded from hits and facets.
-- Retry transient failures with bounded backoff and retain permanent failures for inspection and replay. Track backlog, oldest pending work, and permanent failures. Aim for 95% of ordinary edits to appear in a fresh search within three seconds of commit under healthy, steady load. Measure search visibility after refresh. Direct frame reads provide read-after-write access, and an Import Job can finish before its changes become searchable.
+- Retry transient failures with bounded backoff and retain permanent failures for inspection and replay. Track backlog, oldest pending work, and permanent failures. Use oldest pending age as the freshness proxy. It measures time waiting in the outbox. Time from commit to search visibility after refresh is unmeasured in this exercise. Direct frame reads provide read-after-write access, and an Import Job can finish before its changes become searchable.
 - Apply a single two-second deadline to a search, including snapshot creation and any additional OpenSearch queries. Return `503 Service Unavailable` as a `ProblemDetail` titled `Search is temporarily unavailable` with code `SEARCH_UNAVAILABLE` on timeout, an unavailable index, or an incomplete result. Count each unavailable request once. An available index can serve results while the outbox catches up. Create, edit, import, detail, and history continue against MariaDB. OpenSearch is the sole search implementation.
 
 **Startup rebuild and drift repair**
@@ -314,8 +314,8 @@ Run the backend tests and the frontend lint, build, and tests for changes in tho
 
 **Metrics**
 
-- **Imports.** Track terminal jobs by outcome, queue depth, oldest waiting job age, queue wait, processing duration, queue rejections, and row counts by outcome. Keep partial success distinct from job failure.
-- **Search.** Track request volume, p95 latency, and `503` rate. Keep the outbox depth, oldest pending age, and permanent failure gauges. Measure commit-to-search visibility with a controlled edit and a fresh search after refresh, using the existing target of 95% of ordinary edits within three seconds under healthy, steady load.
+- **Imports.** Count created, updated, unchanged, and invalid rows from each persisted terminal report. Record elapsed processing time for each job the worker runs.
+- **Search.** Time search service calls, including unavailable searches. Keep the existing unavailable counter, outbox depth, oldest pending age, and permanent failure gauges. Oldest pending age is the freshness proxy. Commit-to-search visibility after refresh is a known measurement limit.
 - Use bounded labels such as route, status, and outcome. Keep request IDs, job IDs, and frame IDs in logs.
 
 **Health**

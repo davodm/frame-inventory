@@ -37,6 +37,7 @@ class FrameSearchMvcTest {
 
     @Test
     void returnsSummariesTotalsCursorAndFacetCounts() throws Exception {
+        long initialSearches = metrics.timer("frame.search.duration").count();
         when(search.search(any())).thenAnswer(invocation -> {
             SearchPort.Criteria criteria = invocation.getArgument(0);
             assertThat(criteria.sort()).isEqualTo(SearchPort.Sort.RELEVANCE);
@@ -55,12 +56,14 @@ class FrameSearchMvcTest {
                 .andExpect(jsonPath("$.total").value(51)).andExpect(jsonPath("$.limit").value(50))
                 .andExpect(jsonPath("$.nextCursor").value("next-page"))
                 .andExpect(jsonPath("$.facets.region.London").value(51));
+        assertThat(metrics.timer("frame.search.duration").count()).isEqualTo(initialSearches + 1);
     }
 
     @Test
     void reportsSearchFailureOnceWithoutExposingTheCause() throws Exception {
         when(search.search(any())).thenThrow(new SearchUnavailableException(new IllegalStateException("upstream details")));
         double before = metrics.counter("frame.search.unavailable").count();
+        long initialSearches = metrics.timer("frame.search.duration").count();
 
         mvc.perform(get("/api/frames"))
                 .andExpect(status().isServiceUnavailable())
@@ -71,6 +74,7 @@ class FrameSearchMvcTest {
                 .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("upstream"))));
 
         assertThat(metrics.counter("frame.search.unavailable").count()).isEqualTo(before + 1);
+        assertThat(metrics.timer("frame.search.duration").count()).isEqualTo(initialSearches + 1);
     }
 
     @Test

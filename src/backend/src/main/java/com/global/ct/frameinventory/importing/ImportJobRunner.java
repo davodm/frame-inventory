@@ -37,6 +37,7 @@ class ImportJobRunner {
     private final ImportGroupTransaction transactions;
     private final ImportFileStorage files;
     private final Clock clock;
+    private final ImportMetrics metrics;
 
     ImportJobRunner(
             ImportJobStore jobs,
@@ -44,13 +45,15 @@ class ImportJobRunner {
             FrameStore frames,
             ImportGroupTransaction transactions,
             ImportFileStorage files,
-            Clock clock) {
+            Clock clock,
+            ImportMetrics metrics) {
         this.jobs = jobs;
         this.reader = reader;
         this.frames = frames;
         this.transactions = transactions;
         this.files = files;
         this.clock = clock;
+        this.metrics = metrics;
     }
 
     void run(long jobId, Path file) {
@@ -107,8 +110,11 @@ class ImportJobRunner {
         } finally {
             files.delete(file);
         }
+        Duration elapsed = Duration.ofNanos(System.nanoTime() - started);
+        metrics.recordDuration(elapsed);
         if (completed != null) {
-            logFinished(completed, Duration.ofNanos(System.nanoTime() - started));
+            metrics.recordRows(completed);
+            logFinished(completed, elapsed);
         }
     }
 
