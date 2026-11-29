@@ -1,0 +1,16 @@
+last bits from the [REQUIREMENTS-CHECK.md](docs/REQUIREMENTS-CHECK.md) , one commit each:
+
+
+
+1. paging through an edit: add an integration test that opens a search cursor, edits a frame so its sort position changes, lets the indexer apply it, then continues the cursor. results should stay in the original order with no duplicates or gaps.
+2. crash before acknowledgement: don't add a new test. the existing pre-indexed fixture already covers what a crash leaves behind, and the external version makes redelivery safe. rename it or add a short comment saying that, then mark the row done with that reasoning.
+3. restart around the alias swap: if you can do it as a state-based test in under an hour (set up the state as if we crashed just before the swap, and just after the alias moved but before the old index retired, then start a fresh worker and check it recovers), do it. if not, move it to known limitations with a sentence on why the design handles it, and tell me.
+4. replay of failed outbox entries: amend the search decision so a rebuild is the replay path and failed entries stay for inspection, unless you think a small re-queue is clearly better. tell me which and why before writing code.
+
+
+
+update [REQUIREMENTS-CHECK.md](docs/REQUIREMENTS-CHECK.md) and known limitations to match. push when done.
+
+---
+
+approved, do it
