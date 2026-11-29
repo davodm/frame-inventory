@@ -1,0 +1,18 @@
+this is an excercise and we are in the middle of building it.
+act as senior software engineer and compare how the stack should run under docker compose (frontend, backend, MariaDB, OpenSearch): frontend as the Vite dev server (current) vs a static build served by nginx with an /api proxy; backend runtime image JDK vs JRE, root vs non-root user, container memory settings; health checks and startup order; CORS vs a same-origin proxy. Recommend a setup for a reviewer who runs one command on a clean machine.
+no code.
+
+---
+
+agree with the direction. please implement it with these adjustments, one commit per item, and record a "Runtime and containers" decision first.
+
+1. frontend: multi-stage build (Node builds, nginx serves) with the browser-route fallback, /api proxied to backend:8080 with the path kept, client_max_body_size 11m to match Spring's limit, and the request-ID header forwarded. Remove the source-folder mounts and VITE_BACKEND_URL. Keep Vite for local dev.
+2. backend: JDK only in the build stage; Temurin 21 JRE at runtime; a non-root user; IMPORT_TEMP_BASE set to a directory that user owns. Set the heap explicitly (start at 384 MiB). Install a small tool for the health check, or explain an alternative, because the JRE image may not have curl
+3. ports: publish 127.0.0.1:3000 (UI) and 127.0.0.1:8080 (API, for curl and local Vite). Don't publish MariaDB or OpenSearch. Add an optional compose.debug.yaml that publishes 3306 and 9200. Remove the container_names.
+4. startup and health: MariaDB and OpenSearch start in parallel. The backend waits only for MariaDB to be healthy. nginx waits for /actuator/health/readiness. Give OpenSearch a yellow-status cluster check, and give every check a start_period. Set node.store.allow_mmap=false, and drop bootstrap.memory_lock and the memlock limit.
+5. memory: no hard container limits unless you've measured them during a clean build, a full CSV import and an index rebuild. report the peak usage you observe
+6. do correct verification on run, and even run on fresh volume to test in all aspects and situations.
+
+---
+
+Please implement the plan.
