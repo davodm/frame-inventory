@@ -1,0 +1,25 @@
+the review fixes are done. now I want to make sure we haven't missed anything. make a table in docs/REQUIREMENTS-CHECK.md: every requirement from [INSTRUCTIONS.md](INSTRUCTIONS.md) and every accepted decision in [DECISIONS.md](docs/DECISIONS.md) , with the code that implements it and the test or manual check that proves it. mark each row done, partial, or missing. only list gaps you can point to in the code or reproduce. if you're not sure, mark it "suspected" and say how to confirm it. also list which parts you didn't look at. don't fix anything in this step.
+
+---
+
+last step, the README. keep the top short: the one command, [http://localhost:3000](http://localhost:3000), how to import data/inventory_frame.csv, give Docker 4 GB, and that search can return 503 for a moment on first start. then: what's included, architecture (MariaDB as source of truth, OpenSearch as the search read model, outbox sync), the main decisions and trade-offs with links into docs/DECISIONS.md, how to run the tests and the smoke script, how I worked with AI (I'll write that part myself, leave a heading), how to view the Entire checkpoints, and a known limitations section based on the requirements check. plain and factual, no marketing tone.
+
+then you can update [REQUIREMENTS-CHECK.md](docs/REQUIREMENTS-CHECK.md) as we are changing the readme (item 6)
+
+---
+
+nearly done, a few last things, one commit each:
+
+
+
+1. nginx: when the backend can't be reached, return a json problem response (same shape as our API errors, with the request id) instead of the html 502. also change the access log format to method, path without the query string, status and duration, as our decision says.
+2. imports: reject a request with more than one file part with a 400 and a stable code.
+3. add a github actions workflow on ubuntu-latest with two jobs: backend + frontend tests, and a compose job that runs docker compose up -d --build --wait then scripts/smoke.sh, with docker compose logs on failure. run on push and pull requests to main.
+
+
+
+then update the known limitations in the README and the matching rows in REQUIREMENTS-CHECK.md (the checkpoints are pushed now, so §6 is done). leave the "how I worked with AI" heading empty, I'm writing that myself.
+
+---
+
+approved go ahead
