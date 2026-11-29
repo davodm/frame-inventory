@@ -1,0 +1,52 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8MEKEHCZR1JRAW2A3WK7CQG",
+  "session_id": "01a228d7-18e6-78e0-a20a-832892443edc",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T20:05:36.328841Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "docker-compose.yml",
+    "src/frontend/Dockerfile",
+    "src/frontend/nginx.conf",
+    "src/frontend/vite.config.ts"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "83c593664924",
+  "checkpoint_transcript_start": 130,
+  "transcript_lines_at_start": 130,
+  "compact_transcript_start": 16,
+  "token_usage": {
+    "input_tokens": 3,
+    "cache_creation_tokens": 567,
+    "cache_read_tokens": 100466,
+    "output_tokens": 623,
+    "api_call_count": 1
+  },
+  "session_token_usage": {
+    "input_tokens": 227,
+    "cache_creation_tokens": 101033,
+    "cache_read_tokens": 916576,
+    "output_tokens": 11918,
+    "api_call_count": 15
+  },
+  "redaction": {
+    "replacements": 5,
+    "layers": {
+      "betterleaks": 5,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 5,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
