@@ -42,8 +42,20 @@ Once the stack is up:
 
 ### Backend
 
+Start MariaDB first when running the backend outside Compose:
+
+```bash
+docker compose up -d mariadb
+```
+
+The values below match the local Compose service. Supply different environment
+variables for another database.
+
 ```bash
 cd src/backend
+SPRING_DATASOURCE_URL=jdbc:mariadb://localhost:3306/frames \
+SPRING_DATASOURCE_USERNAME=app \
+SPRING_DATASOURCE_PASSWORD=app \
 ./gradlew bootRun
 ```
 

@@ -13,9 +13,14 @@ services:
       - "8080:8080"
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/frames
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-app}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-app}
     depends_on:
-      - mariadb
-      - opensearch
+      mariadb:
+        condition: service_healthy
+      opensearch:
+        condition: service_started
     networks:
       - frame-inventory
 
@@ -37,15 +42,20 @@ services:
       - frame-inventory
 
   mariadb:
-    image: mariadb:11
+    image: mariadb:10.11
     container_name: frame-inventory-mariadb
     ports:
       - "3306:3306"
     environment:
-      MARIADB_ROOT_PASSWORD: root
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-root}
       MARIADB_DATABASE: frames
-      MARIADB_USER: app
-      MARIADB_PASSWORD: app
+      MARIADB_USER: ${DB_USERNAME:-app}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-app}
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
     volumes:
       - mariadb-data:/var/lib/mysql
     networks:

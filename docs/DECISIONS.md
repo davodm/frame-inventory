@@ -68,6 +68,18 @@ Reasons:
 
 The rejected alternative was a root `FrameEntity` with shared-primary-key `@OneToOne` child entities using `@MapsId`, cascades, and orphan removal. Reconsider that design only if a group gains an independent lifecycle or routinely needs to be loaded without the rest of the frame. The accepted mapping intentionally trades selective fetching for simpler aggregate versioning, fetching, and lifecycle behaviour.
 
+### 2026-11-29 — Persistence implementation details
+
+**Status:** Accepted
+
+- Persist drafts with nullable business attributes. Identity, status, timestamps, version, and the three structural secondary rows remain required; completeness is enforced when a later workflow moves a frame out of draft.
+- Store frame history as one immutable `frame_change` event with a JSON array of field-level before/after values. Query history by frame and time rather than by individual changed field.
+- Expose one datastore-neutral `FrameStore` write operation that saves a frame and appends its history event in the same transaction.
+- Store coordinates in a nullable `POINT`. Do not create a spatial index until coordinates become required, because MariaDB spatial indexes require a non-null column.
+- Map the legacy `station` or `airport` value into one nullable `site_name`, preferring `station` when both are present. Keep the address separate.
+- Seed the nine format-to-size-group definitions found in the supplied CSV through Flyway.
+- Record import jobs with `PENDING`, `RUNNING`, `SUCCEEDED`, or `FAILED` lifecycle state, timestamps, row counts, and a summary. Do not store uploaded CSV rows.
+
 ### 2026-11-28 — Search architecture
 
 **Status:** Accepted
