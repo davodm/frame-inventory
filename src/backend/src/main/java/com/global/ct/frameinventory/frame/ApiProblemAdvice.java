@@ -1,0 +1,139 @@
+package com.global.ct.frameinventory.frame;
+
+import java.net.URI;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+
+@RestControllerAdvice
+class ApiProblemAdvice extends ResponseEntityExceptionHandler {
+
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException exception, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        return response(problem(HttpStatus.BAD_REQUEST, "MALFORMED_REQUEST",
+                "Malformed request", "Send a JSON object with the declared fields and types."), headers);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleTypeMismatch(
+            TypeMismatchException exception, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        return response(invalidParameter(), headers);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleHandlerMethodValidationException(
+            HandlerMethodValidationException exception, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        if (exception.isForReturnValue()) {
+            return super.handleHandlerMethodValidationException(exception, headers, status, request);
+        }
+        return response(invalidParameter(), headers);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException exception, HttpHeaders headers,
+            HttpStatusCode status, WebRequest request) {
+        List<FieldViolation> errors = exception.getFieldErrors().stream()
+                .map(error -> new FieldViolation(
+                        error.getField(), fieldCode(error), error.getDefaultMessage()))
+                .sorted(Comparator.comparing(FieldViolation::field).thenComparing(FieldViolation::code))
+                .toList();
+        return response(validationProblem(errors), headers);
+    }
+
+    @ExceptionHandler(FrameValidationException.class)
+    ProblemDetail invalidFrame(FrameValidationException exception) {
+        return validationProblem(List.of(new FieldViolation(
+                exception.field(), exception.code(), exception.getMessage())));
+    }
+
+    @ExceptionHandler(UnknownFormatException.class)
+    ProblemDetail unknownFormat() {
+        return validationProblem(List.of(new FieldViolation(
+                "format.formatCode", "UNKNOWN_FORMAT", "must identify an existing format definition")));
+    }
+
+    @ExceptionHandler(FrameController.InvalidActorException.class)
+    ProblemDetail invalidActor() {
+        return problem(HttpStatus.BAD_REQUEST, "ACTOR_REQUIRED", "Acting user is required",
+                "Send one nonblank X-User header of at most 128 characters.");
+    }
+
+    @ExceptionHandler(FrameNotFoundException.class)
+    ProblemDetail frameNotFound() {
+        return problem(HttpStatus.NOT_FOUND, "FRAME_NOT_FOUND", "Frame not found",
+                "No frame exists with this frame ID.");
+    }
+
+    @Override
+    protected ResponseEntity<Object> createResponseEntity(
+            Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (body instanceof ProblemDetail problem
+                && (problem.getProperties() == null || !problem.getProperties().containsKey("code"))) {
+            problem.setProperty("code", "HTTP_" + status.value());
+        }
+        return super.createResponseEntity(body, headers, status, request);
+    }
+
+    private static String fieldCode(FieldError error) {
+        return switch (error.getCode()) {
+            case "NotBlank", "NotNull" -> "REQUIRED";
+            case "Size" -> "INVALID_LENGTH";
+            case "Digits" -> "INVALID_PRECISION";
+            case "DecimalMax", "DecimalMin", "Max", "Min", "PositiveOrZero" -> "OUT_OF_RANGE";
+            case null, default -> "INVALID_VALUE";
+        };
+    }
+
+    private static ProblemDetail validationProblem(List<FieldViolation> errors) {
+        ProblemDetail problem = problem(HttpStatus.UNPROCESSABLE_ENTITY, "FRAME_VALIDATION_FAILED",
+                "Request validation failed", "One or more fields are invalid.");
+        problem.setType(URI.create("urn:frame-inventory:problem:validation-failed"));
+        problem.setProperty("errors", errors);
+        return problem;
+    }
+
+    private static ProblemDetail invalidParameter() {
+        return problem(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Invalid request parameter",
+                "The frame ID must be a positive 64-bit integer.");
+    }
+
+    private static ProblemDetail problem(
+            HttpStatus status, String code, String title, String detail) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        problem.setType(URI.create("urn:frame-inventory:problem:"
+                + code.toLowerCase(Locale.ROOT).replace('_', '-')));
+        problem.setTitle(title);
+        problem.setProperty("code", code);
+        return problem;
+    }
+
+    private static ResponseEntity<Object> response(ProblemDetail problem, HttpHeaders headers) {
+        HttpHeaders problemHeaders = new HttpHeaders();
+        problemHeaders.putAll(headers);
+        problemHeaders.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        return new ResponseEntity<>(problem, problemHeaders, problem.getStatus());
+    }
+
+    private record FieldViolation(String field, String code, String message) {
+    }
+}

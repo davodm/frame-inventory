@@ -149,7 +149,9 @@ class JpaFrameStore implements FrameStore {
         if (formatCode == null) {
             return null;
         }
-        return formatDefinitionRepository.findById(formatCode)
+        // Query by code so Hibernate reads the stored identifier for the exact comparison.
+        return formatDefinitionRepository.findByFormatCode(formatCode)
+                .filter(definition -> formatCode.equals(definition.getFormatCode()))
                 .orElseThrow(() -> new UnknownFormatException(formatCode));
     }
 
