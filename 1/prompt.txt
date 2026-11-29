@@ -1,0 +1,6 @@
+let's go for next issue to evaluate and fix. (correct me if it's wrong or could have better solution)
+small frontend fix: on the edit form, if the frame reloads with a newer version before I've typed anything, switch to that version and its ETag. right now it keeps the first one it loaded and the save fails with 412. if I've already changed something, keep my changes and show the "updated elsewhere" banner like we do now. an edit I've undone counts as no changes. tests for both cases, one commit.
+
+---
+
+approved, do it
