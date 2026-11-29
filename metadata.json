@@ -1,0 +1,55 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8MAWVTWEW46WQR2DM05GDSH",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "files_touched": [
+    "src/frontend/index.html",
+    "src/frontend/src/App.css",
+    "src/frontend/src/App.test.tsx",
+    "src/frontend/src/App.tsx",
+    "src/frontend/src/actingUser.ts",
+    "src/frontend/src/components/AppShell.tsx",
+    "src/frontend/src/components/Brand.tsx",
+    "src/frontend/src/components/Icon.tsx",
+    "src/frontend/src/components/KVGrid.tsx",
+    "src/frontend/src/components/PageHead.tsx",
+    "src/frontend/src/components/Rail.tsx",
+    "src/frontend/src/components/StatusChip.tsx",
+    "src/frontend/src/components/Timeline.tsx",
+    "src/frontend/src/components/Topbar.tsx",
+    "src/frontend/src/index.css",
+    "src/frontend/src/main.tsx"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 102,
+    "cache_creation_tokens": 36680,
+    "cache_read_tokens": 5722146,
+    "output_tokens": 25950,
+    "api_call_count": 34
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 3,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
