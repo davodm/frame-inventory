@@ -103,7 +103,7 @@ Pass a checkpoint ID or commit SHA to open a different entry. Commits with captu
 
 ## Known limitations
 
-- Permanent search outbox failures are retained for inspection. Rebuilding can restore the search document. Replay of individual failed entries is unimplemented.
+- Recovery from a permanent search outbox failure requires a full index rebuild. Correct the cause, then run `docker compose restart backend` to rebuild from MariaDB. Failed rows and their last errors stay in the outbox for inspection. [Search recovery decision](docs/DECISIONS.md#2026-11-29--frame-search-with-opensearch)
 - ARM64 Compose was verified. AMD64 runtime verification remains open after an executable-format error in the local test environment.
 
 See the [requirements check](docs/REQUIREMENTS-CHECK.md) for evidence, submission status, and the remaining verification steps.
