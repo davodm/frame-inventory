@@ -110,5 +110,49 @@ Design the MariaDB-to-OpenSearch synchronization before implementing frame searc
 
 The mechanism itself—for example an outbox, change-data capture, or synchronous indexing—remains undecided.
 
+### 2026-11-29 — API conventions
+
+**Status:** Accepted
+
+Expose a JSON HTTP API under `/api`. Keep HTTP request and response records separate from the domain and persistence records so transport concerns do not cross the application seam.
+
+Frame routes:
+
+- `POST /api/frames` creates a frame, allocates its immutable business ID through `FrameIdAllocator`, and returns `201 Created` with a `Location` header and the created frame.
+- `GET /api/frames/{frameId}` reads the authoritative frame from MariaDB and returns `200 OK` or `404 Not Found`.
+- `PUT /api/frames/{frameId}` replaces the complete editable state of a frame and returns the updated frame. Do not expose partial-update semantics initially; explicit replacement avoids ambiguous omitted-versus-cleared nullable values.
+- `GET /api/frames` searches the OpenSearch projection and returns cursor-paginated summaries. An empty result is `200 OK` with an empty item list. Search is eventually consistent and never falls back to SQL; unavailable search returns `503 Service Unavailable`.
+- `GET /api/frames/{frameId}/history` returns cursor-paginated frame changes in newest-first order.
+
+The create and replace requests have separate transport records even when their initial fields match. They contain the editable frame state grouped into location, format, commercial, and external-reference records. A replacement request must include every top-level group and collection; nullable business fields may explicitly contain `null`, and collections may be empty. A full replacement of external references replaces the complete collection. Reject unknown JSON properties rather than silently ignoring client mistakes.
+
+The server owns `frameId`, `createdAt`, `updatedAt`, the optimistic version, derived `sizeGroupCode`, and all frame-change metadata. These values are omitted from write bodies. Frame responses include the full frame, its derived values, UTC timestamps, and its numeric version. Enum values use their existing uppercase domain names. Do not silently trim or otherwise normalize submitted strings, because legacy values must be preserved; whitespace-only values remain invalid wherever a supplied value must be nonblank.
+
+Validation rules:
+
+- Draft frames may retain nullable business attributes as established by the persistence decision. Completeness rules for transitions out of draft require a separate accepted decision.
+- `statusReason` is required, nonblank, and at most 500 characters when status is `PENDING`, `MAINTENANCE`, or `BLOCKED`. It is optional for `LIVE` and `DRAFT`.
+- Coordinates must be supplied as a pair when present. Latitude is from `-90` through `90`; longitude is from `-180` through `180`.
+- `illuminationTypeId` is `1`, `2`, or `3`. Slot and pixel counts and school distance are non-negative. Text and decimal lengths, precision, and scale must not exceed the accepted persistence model.
+- A supplied `formatCode` must identify an existing Format Definition. `sizeGroupCode` is derived and read-only.
+- External-reference values are nonblank and case-sensitive. Permit one value per frame, system, and type, using only `PRICING` with `PRICE_ENTITY`, or `BROADSIGN` with `DISPLAY_UNIT`, `FRAME`, or `DOMAIN`. Values remain non-unique across frames.
+
+Expose optimistic locking through HTTP preconditions rather than a version field in write bodies. Frame responses include a strong `ETag` derived from the frame business ID and version, for example `"frame-3000000001-v3"`. `PUT` requires that value in `If-Match`. A missing precondition returns `428 Precondition Required`; a stale precondition returns `412 Precondition Failed`. Do not accept `If-Match: *`. The numeric response version is informational; `ETag` and `If-Match` are the authoritative concurrency contract. An otherwise valid replacement that makes no effective change returns the existing frame without advancing its version or appending an empty Frame Change.
+
+Require a nonblank `X-User` header of at most 128 characters on every user-originated mutation, including frame creation, frame editing, and CSV submission. The server records this value as the Frame Change actor; clients cannot supply actor or other history metadata in the body. An asynchronous Import Job captures the requesting user at submission and carries it into its changes. A missing or invalid header returns `400 Bad Request` with code `ACTOR_REQUIRED`. `X-User` provides audit attribution only, not authentication or authorization: callers can spoof it in the local take-home stack. A production deployment must instead derive the actor from an authenticated principal or a trusted gateway that strips and overwrites the header.
+
+Return errors as RFC 9457 `ProblemDetail` with `Content-Type: application/problem+json`. Every problem contains `type`, `title`, `status`, `detail`, `instance`, and a stable application `code`; validation problems also contain an `errors` array of `field`, `code`, and `message`, and responses may contain a correlation `traceId`. Never expose stack traces, exception class names, full request bodies, or CSV rows.
+
+Error status conventions:
+
+- `400 Bad Request` for malformed JSON, invalid scalar or enum representations, unknown properties, invalid path or query parameters, and missing or invalid attribution headers.
+- `404 Not Found` when a requested frame does not exist.
+- `412 Precondition Failed` for a stale frame `ETag`.
+- `422 Unprocessable Content` for a syntactically valid request that violates field, cross-field, format-definition, external-reference, or relationship rules.
+- `428 Precondition Required` when an edit omits `If-Match`.
+- `503 Service Unavailable` when required search infrastructure is unavailable.
+
+Search accepts bounded free text, repeatable enum and exact-value filters, school-distance bounds, a whitelisted sort, an opaque cursor, and a result limit from 1 through 100. Free text covers frame ID, description, site name, address, town, postcode, and external-reference values. Results use relevance then frame ID when a query is present, otherwise updated time descending then frame ID. Search responses contain item summaries, total count, limit, nullable next cursor, and facet counts needed by the inventory filters. Direct frame reads remain the read-after-write path while the OpenSearch projection catches up.
+
 ## AI review log
 
