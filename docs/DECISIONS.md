@@ -289,7 +289,7 @@ Offer an editable **Acting as** name in the top bar for audit attribution. Trim 
 
 **Status:** Accepted
 
-Use `docker compose up --build` as the reviewer entry point. Build the frontend with Node and serve the static output from nginx. Fall back to the React entry point for browser routes, and proxy `/api` on the same origin with the path, query string, and incoming `X-Request-ID` intact. Allow an 11 MiB API request body so Spring can enforce the 10 MiB CSV file limit with room for multipart overhead. Keep Vite and its API proxy for local development. A separate browser origin would add CORS configuration for editing and import headers.
+Use `docker compose up --build` as the reviewer entry point. Build the frontend with Node and serve the static output from nginx. Fall back to the React entry point for browser routes, and proxy `/api` on the same origin with the path, query string, and incoming `X-Request-ID` intact. Allow an 11 MiB API request body so Spring can enforce the 10 MiB CSV file limit with room for multipart overhead. When nginx generates a `502` because it cannot reach the backend, return an API Problem Detail with code `BACKEND_UNAVAILABLE` and the echoed or generated request ID. Keep Vite and its API proxy for local development. A separate browser origin would add CORS configuration for editing and import headers.
 
 Build Spring Boot with a Java 21 JDK and run the JAR on a Temurin 21 JRE as a dedicated non-root user with an owned CSV staging directory. Start with a 384 MiB maximum heap. Leave container memory limits unset for the reviewer stack and measure the build, full import, and index rebuild before considering limits.
 
