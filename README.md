@@ -15,23 +15,20 @@ docker compose up --build
 
 ## Services
 
-`docker compose up` starts every dependency the exercise needs:
+`docker compose up` starts the application and its selected dependencies:
 
 | Service               | Host port | Container port | Notes                                                  |
 |-----------------------|-----------|----------------|--------------------------------------------------------|
 | frontend              | 3000      | 3000           | Vite dev server, proxies `/api` to the backend         |
 | backend               | 8080      | 8080           | Spring Boot, exposes `GET /api/health`                 |
-| mongodb               | 27017     | 27017          | Intended for frame data                                |
-| mariadb-primary       | 3306      | 3306           | Intended for frame data                                |
-| opensearch            | 9200      | 9200           | Single-node, security plugin disabled for local use    |
-| opensearch-dashboards | 5601      | 5601           | UI for the OpenSearch cluster above                    |
+| mariadb               | 3306      | 3306           | Authoritative frame and history data                   |
+| opensearch            | 9200      | 9200           | Frame-search read model; security disabled locally     |
 
 ### Credentials
 
 | Service               | User       | Password       | Database         |
 |-----------------------|------------|----------------|------------------|
-| mongodb               | `root`     | `root`         | `frames`         |
-| mariadb-primary       | `app`      | `app`          | `frames`         |
+| mariadb               | `app`      | `app`          | `frames`         |
 | opensearch            | n/a (security disabled)                                |
 
 ## Smoke test

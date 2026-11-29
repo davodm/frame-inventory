@@ -1,15 +1,7 @@
 # ----------------------------------------------------------------------------
-# Suggested infrastructure for the Frame Inventory exercise.
+# Local stack for the Frame Inventory service.
 #
-# This compose file is a starting point, not a requirement. You are free to
-# swap any of these services for tooling you prefer (a different database,
-# search engine, message broker, hosting model, etc.) as long as the final
-# stack still runs end-to-end with a single command.
-#
-# If you do choose to use the services provided here, pick ONE of the two
-# datastores for your domain data — either `mongodb` or `mariadb-primary`,
-# not both. Remove the service you do not need (and its volume) so the
-# stack reflects the design you actually built.
+# MariaDB is the source of truth. OpenSearch is the required search read model.
 # ----------------------------------------------------------------------------
 
 services:
@@ -22,8 +14,7 @@ services:
     environment:
       SPRING_PROFILES_ACTIVE: docker
     depends_on:
-      - mongodb
-      - mariadb-primary
+      - mariadb
       - opensearch
     networks:
       - frame-inventory
@@ -45,23 +36,9 @@ services:
     networks:
       - frame-inventory
 
-  mongodb:
-    image: mongo:7
-    container_name: frame-inventory-mongodb
-    ports:
-      - "27017:27017"
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: root
-      MONGO_INITDB_DATABASE: frames
-    volumes:
-      - mongodb-data:/data/db
-    networks:
-      - frame-inventory
-
-  mariadb-primary:
+  mariadb:
     image: mariadb:11
-    container_name: frame-inventory-mariadb-primary
+    container_name: frame-inventory-mariadb
     ports:
       - "3306:3306"
     environment:
@@ -70,7 +47,7 @@ services:
       MARIADB_USER: app
       MARIADB_PASSWORD: app
     volumes:
-      - mariadb-primary-data:/var/lib/mysql
+      - mariadb-data:/var/lib/mysql
     networks:
       - frame-inventory
 
@@ -100,22 +77,8 @@ services:
     networks:
       - frame-inventory
 
-  opensearch-dashboards:
-    image: opensearchproject/opensearch-dashboards:2.18.0
-    container_name: frame-inventory-opensearch-dashboards
-    ports:
-      - "5601:5601"
-    environment:
-      OPENSEARCH_HOSTS: '["http://opensearch:9200"]'
-      DISABLE_SECURITY_DASHBOARDS_PLUGIN: "true"
-    depends_on:
-      - opensearch
-    networks:
-      - frame-inventory
-
 volumes:
-  mongodb-data:
-  mariadb-primary-data:
+  mariadb-data:
   opensearch-data:
 
 networks:

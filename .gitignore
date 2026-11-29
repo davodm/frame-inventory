@@ -1,30 +1,82 @@
-# OS
+# Operating systems
 .DS_Store
+.AppleDouble
+.LSOverride
 Thumbs.db
+Desktop.ini
 
-# IDE
+# Editors and IDEs
 .idea/
 .vscode/
 *.iml
+*.ipr
+*.iws
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*~
+.classpath
+.project
+.settings/
+.factorypath
 
-# Claude Code local settings
+# Local agent settings
 .claude/
 
-# Backend (Gradle / Java)
-backend/.gradle/
-backend/build/
-backend/out/
-backend/bin/
-
-# Frontend (Node)
-frontend/node_modules/
-frontend/dist/
-frontend/.vite/
-frontend/*.local
-
-# Logs
-*.log
-
-# Env
+# Environment and local configuration
 .env
-.env.local
+.env.*
+!.env.example
+!.env.*.example
+*.local
+
+# Logs and temporary files
+logs/
+*.log
+*.log.*
+*.tmp
+*.temp
+
+# Java and Gradle
+.gradle/
+build/
+out/
+bin/
+*.class
+hs_err_pid*
+replay_pid*
+
+# Node, Vite, and TypeScript
+node_modules/
+dist/
+dist-ssr/
+.vite/
+.npm/
+.eslintcache
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# JavaScript test and coverage output
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+
+# Python tooling used by repository scripts
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.venv/
+venv/
