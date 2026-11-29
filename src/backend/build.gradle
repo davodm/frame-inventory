@@ -26,12 +26,17 @@ dependencies {
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.flywaydb:flyway-mysql'
     implementation 'org.hibernate.orm:hibernate-spatial'
+    implementation 'org.opensearch.client:opensearch-java:2.26.0'
+    // The Java client exposes Apache HttpClient 5 as an optional transport.
+    implementation 'org.apache.httpcomponents.client5:httpclient5'
 
     runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'
 
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:mariadb'
+    // Cut and restore the OpenSearch connection without restarting the backend.
+    testImplementation 'org.testcontainers:toxiproxy'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

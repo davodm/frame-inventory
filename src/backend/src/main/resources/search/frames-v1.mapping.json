@@ -1,0 +1,23 @@
+{
+  "dynamic": "strict",
+  "properties": {
+    "frameId": { "type": "long" },
+    "frameIdKeyword": { "type": "keyword" },
+    "version": { "type": "long", "index": false },
+    "description": { "type": "text" },
+    "status": { "type": "keyword" },
+    "siteName": { "type": "text" },
+    "address": { "type": "text" },
+    "town": { "type": "text" },
+    "region": { "type": "keyword" },
+    "postcode": { "type": "keyword", "index": false, "doc_values": false },
+    "postcodeNormalized": { "type": "keyword" },
+    "environment": { "type": "keyword" },
+    "type": { "type": "keyword" },
+    "formatCode": { "type": "keyword" },
+    "distanceToClosestSchool": { "type": "integer" },
+    "updatedAt": { "type": "date" },
+    "updatedAtMicros": { "type": "long" },
+    "externalReferences": { "type": "keyword" }
+  }
+}

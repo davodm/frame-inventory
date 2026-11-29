@@ -20,6 +20,15 @@ spring:
           time_zone: UTC
 
 management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,db
+        search:
+          include: opensearch
   endpoints:
     web:
       exposure:
@@ -33,5 +42,7 @@ logging:
     org.springframework.web.servlet.mvc.method.annotation.RequestResponseBodyMethodProcessor: INFO
 
 app:
+  search:
+    url: ${OPENSEARCH_URL:http://localhost:9200}
   import:
     temp-base: ${IMPORT_TEMP_BASE:${java.io.tmpdir}}

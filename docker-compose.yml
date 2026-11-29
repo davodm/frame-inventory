@@ -16,11 +16,10 @@ services:
       SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/frames
       SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-app}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-app}
+      OPENSEARCH_URL: http://opensearch:9200
     depends_on:
       mariadb:
         condition: service_healthy
-      opensearch:
-        condition: service_started
     networks:
       - frame-inventory
 
