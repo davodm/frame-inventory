@@ -534,6 +534,6 @@ class FrameEditApiIntegrationTest extends MariaDbIntegrationTest {
                 new FrameCommercial(null, null, null, null),
                 List.of(), linkedIds);
         store.save(new FrameWrite(frame, new FrameChangeDraft(
-                FrameChangeType.CREATED, FrameChangeSource.CSV_IMPORT, "importer", importedAt, null, List.of())));
+                FrameChangeType.CREATED, FrameChangeSource.CSV_IMPORT, "importer", null, List.of())));
     }
 }

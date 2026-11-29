@@ -22,11 +22,13 @@ import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameWrite;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -118,7 +120,7 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
                 java.util.Set.of());
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> transactions.apply(
-                        pending.id(), pending.actor(), now, List.of(candidate)))
+                        pending.id(), pending.actor(), List.of(candidate)))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("RUNNING");
 
@@ -131,14 +133,14 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
     }
 
     @Test
-    void importDiffUsesTheEditThatCommittedWhileItWaitedForTheLock() throws Exception {
+    void timestampsImportAfterTheEditThatHeldItsLock() throws Exception {
         long frameId = 2_200_003_002L;
         Instant baseTime = Instant.parse("2026-11-29T10:40:00Z");
         FrameSnapshot empty = FrameSnapshot.empty();
         Frame original = new Frame(frameId, null, FrameStatus.DRAFT, null, baseTime, baseTime, 0,
                 locationIn("Original"), empty.format(), empty.commercial(), List.of(), Set.of());
         frames.save(new FrameWrite(original, new FrameChangeDraft(FrameChangeType.CREATED, FrameChangeSource.UI,
-                "editor", baseTime, null, List.of(new FieldChange("location.region", "Region", null, "Original")))));
+                "editor", null, List.of(new FieldChange("location.region", "Region", null, "Original")))));
 
         ImportJob pending = jobs.createPending("concurrent.csv", "importer", baseTime);
         ImportJob running = jobs.markRunning(pending.id(), baseTime.plusSeconds(1));
@@ -146,6 +148,7 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
                 locationIn("Imported"), empty.format(), empty.commercial(), List.of(), Set.of());
         TransactionTemplate editTransaction = new TransactionTemplate(transactionManager);
         editTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        AtomicReference<Instant> lastTimeWhileLocked = new AtomicReference<>();
 
         try (var executor = Executors.newSingleThreadExecutor()) {
             var importing = editTransaction.execute(status -> {
@@ -153,17 +156,18 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
                 Frame edited = new Frame(frameId, null, FrameStatus.DRAFT, null, baseTime, editTime, 0,
                         locationIn("Concurrent"), empty.format(), empty.commercial(), List.of(), Set.of());
                 frames.save(new FrameWrite(edited, new FrameChangeDraft(FrameChangeType.UPDATED, FrameChangeSource.UI,
-                        "editor", editTime, null,
+                        "editor", null,
                         List.of(new FieldChange("location.region", "Region", "Original", "Concurrent")))));
 
                 var result = executor.submit(() -> transactions.apply(
-                        running.id(), running.actor(), baseTime.plusSeconds(3), List.of(candidate)));
+                        running.id(), running.actor(), List.of(candidate)));
                 await().atMost(Duration.ofSeconds(8)).untilAsserted(() ->
                         assertThat(jdbc.queryForObject("""
                                 SELECT COUNT(*) FROM information_schema.PROCESSLIST
                                 WHERE DB = DATABASE() AND ID <> CONNECTION_ID()
                                   AND LOWER(INFO) LIKE 'select version from frame%for update%'
                                 """, Integer.class)).isEqualTo(1));
+                lastTimeWhileLocked.set(Instant.now().truncatedTo(ChronoUnit.MICROS));
                 return result;
             });
 
@@ -173,6 +177,7 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
         assertThat(frames.findByFrameId(frameId).orElseThrow().version()).isEqualTo(2);
         assertThat(frames.findHistory(frameId).getFirst()).satisfies(change -> {
             assertThat(change.source()).isEqualTo(FrameChangeSource.CSV_IMPORT);
+            assertThat(change.changedAt()).isAfterOrEqualTo(lastTimeWhileLocked.get());
             assertThat(change.fieldChanges()).containsExactly(
                     new FieldChange("location.region", "Region", "Concurrent", "Imported"));
         });

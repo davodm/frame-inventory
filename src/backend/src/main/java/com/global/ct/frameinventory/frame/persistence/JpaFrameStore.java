@@ -20,6 +20,7 @@ import com.global.ct.frameinventory.frame.FrameStore;
 import com.global.ct.frameinventory.frame.FrameVersionConflictException;
 import com.global.ct.frameinventory.frame.FrameWrite;
 import com.global.ct.frameinventory.frame.UnknownFormatException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -51,18 +52,21 @@ class JpaFrameStore implements FrameStore {
     private final FrameChangeJpaRepository changeRepository;
     private final FrameLinkJpaRepository linkRepository;
     private final FramePersistenceMapper mapper;
+    private final Clock clock;
 
     JpaFrameStore(
             FrameJpaRepository frameRepository,
             FormatDefinitionJpaRepository formatDefinitionRepository,
             FrameChangeJpaRepository changeRepository,
             FrameLinkJpaRepository linkRepository,
-            FramePersistenceMapper mapper) {
+            FramePersistenceMapper mapper,
+            Clock clock) {
         this.frameRepository = frameRepository;
         this.formatDefinitionRepository = formatDefinitionRepository;
         this.changeRepository = changeRepository;
         this.linkRepository = linkRepository;
         this.mapper = mapper;
+        this.clock = clock;
     }
 
     @Override
@@ -77,6 +81,7 @@ class JpaFrameStore implements FrameStore {
         if (!creating && !existingLinks.equals(linkedFrameIds(frame.frameId()))) {
             throw new FrameVersionConflictException(frame.frameId());
         }
+        Instant changedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
 
         FrameEntity entity = resolveEntity(frame.frameId(), creating);
         FormatDefinitionEntity definition = resolveFormat(frame);
@@ -88,14 +93,10 @@ class JpaFrameStore implements FrameStore {
         Instant previousUpdate = entity.getUpdatedAt();
         mapper.apply(frame, entity, definition);
         if (!creating) {
-            Instant requestedUpdate = frame.updatedAt();
-            if (!peers.isEmpty() && write.change().changedAt().isAfter(requestedUpdate)) {
-                requestedUpdate = write.change().changedAt();
-            }
-            entity.setUpdatedAt(advanceUpdatedAt(previousUpdate, requestedUpdate));
+            entity.setUpdatedAt(advanceUpdatedAt(previousUpdate, changedAt));
         }
         for (FrameEntity peer : peers.values()) {
-            peer.setUpdatedAt(advanceUpdatedAt(peer.getUpdatedAt(), write.change().changedAt()));
+            peer.setUpdatedAt(advanceUpdatedAt(peer.getUpdatedAt(), changedAt));
         }
         try {
             frameRepository.saveAndFlush(entity);
@@ -111,10 +112,10 @@ class JpaFrameStore implements FrameStore {
         for (long peerId : affectedPeers) {
             Set<Long> from = links.removed().contains(peerId) ? Set.of(frame.frameId()) : Set.of();
             Set<Long> to = links.added().contains(peerId) ? Set.of(frame.frameId()) : Set.of();
-            history.add(changeEvent(peers.get(peerId), FrameChangeType.UPDATED, write.change(),
+            history.add(changeEvent(peers.get(peerId), FrameChangeType.UPDATED, write.change(), changedAt,
                     ChangeDetector.detectLinks(from, to)));
         }
-        history.addFirst(changeEvent(entity, write.change().type(), write.change(), changes));
+        history.addFirst(changeEvent(entity, write.change().type(), write.change(), changedAt, changes));
         changeRepository.saveAllAndFlush(history);
 
         return mapper.toDomain(entity, frame.linkedFrameIds());
@@ -148,6 +149,7 @@ class JpaFrameStore implements FrameStore {
             frameRepository.lockVersionByFrameId(frameId)
                     .orElseThrow(() -> new FrameNotFoundException(frameId));
         }
+        Instant changedAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
 
         List<FrameEntity> existingEntities = frameRepository.findAggregatesByFrameIds(existingRelatedIds);
         Map<Long, FrameEntity> entities = existingEntities.stream()
@@ -194,7 +196,7 @@ class JpaFrameStore implements FrameStore {
 
         for (FrameImportCandidate candidate : candidates.values()) {
             Frame current = currentFrames.get(candidate.frameId());
-            Frame desired = desiredFrame(candidate, current, group.changedAt(),
+            Frame desired = desiredFrame(candidate, current, changedAt,
                     finalLinks.getOrDefault(candidate.frameId(), Set.of()));
             desiredFrames.put(candidate.frameId(), desired);
             FrameSnapshot before = current == null ? FrameSnapshot.empty() : FrameSnapshot.from(current);
@@ -218,7 +220,7 @@ class JpaFrameStore implements FrameStore {
             Set<Long> desiredLinks = finalLinks.getOrDefault(current.frameId(), current.linkedFrameIds());
             List<FieldChange> linkChanges = ChangeDetector.detectLinks(current.linkedFrameIds(), desiredLinks);
             if (!linkChanges.isEmpty()) {
-                desiredFrames.put(current.frameId(), copyWithLinksAndTime(current, desiredLinks, group.changedAt()));
+                desiredFrames.put(current.frameId(), copyWithLinksAndTime(current, desiredLinks, changedAt));
                 changesByFrameId.put(current.frameId(), linkChanges);
             }
         }
@@ -238,10 +240,10 @@ class JpaFrameStore implements FrameStore {
                 Instant previousUpdate = creating ? null : entity.getUpdatedAt();
                 mapper.apply(desired, entity, definition);
                 if (!creating) {
-                    entity.setUpdatedAt(advanceUpdatedAt(previousUpdate, group.changedAt()));
+                    entity.setUpdatedAt(advanceUpdatedAt(previousUpdate, changedAt));
                 }
             } else {
-                entity.setUpdatedAt(advanceUpdatedAt(entity.getUpdatedAt(), group.changedAt()));
+                entity.setUpdatedAt(advanceUpdatedAt(entity.getUpdatedAt(), changedAt));
             }
             changedEntities.add(entity);
         }
@@ -273,11 +275,10 @@ class JpaFrameStore implements FrameStore {
                     newlyCreatedIds.contains(frameId) ? FrameChangeType.CREATED : FrameChangeType.UPDATED,
                     FrameChangeSource.CSV_IMPORT,
                     group.actor(),
-                    group.changedAt(),
                     group.importJobId(),
                     changesByFrameId.get(frameId));
             history.add(changeEvent(
-                    entities.get(frameId), change.type(), change, change.fieldChanges()));
+                    entities.get(frameId), change.type(), change, changedAt, change.fieldChanges()));
         }
         changeRepository.saveAllAndFlush(history);
         return new FrameImportResult(outcomes);
@@ -338,14 +339,15 @@ class JpaFrameStore implements FrameStore {
     }
 
     private FrameChangeEntity changeEvent(
-            FrameEntity entity, FrameChangeType type, FrameChangeDraft draft, List<FieldChange> changes) {
+            FrameEntity entity, FrameChangeType type, FrameChangeDraft draft, Instant changedAt,
+            List<FieldChange> changes) {
         return new FrameChangeEntity(
                 entity,
                 entity.getVersion(),
                 type,
                 draft.source(),
                 draft.actor(),
-                draft.changedAt(),
+                changedAt,
                 draft.importJobId(),
                 mapper.toJson(changes));
     }

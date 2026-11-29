@@ -114,7 +114,7 @@ class ImportJobRunner {
     private void applyWithRetry(ImportJob job, List<FrameImportCandidate> candidates) {
         for (int attempt = 1; attempt <= MAX_GROUP_ATTEMPTS; attempt++) {
             try {
-                transactions.apply(job.id(), job.actor(), clock.instant(), candidates);
+                transactions.apply(job.id(), job.actor(), candidates);
                 return;
             } catch (FrameImportConflictException | TransientDataAccessException exception) {
                 if (attempt == MAX_GROUP_ATTEMPTS) {

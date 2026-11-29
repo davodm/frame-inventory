@@ -3,7 +3,6 @@ package com.global.ct.frameinventory.importing;
 import com.global.ct.frameinventory.frame.Frame;
 import com.global.ct.frameinventory.frame.FrameStore;
 import jakarta.validation.Validator;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -15,11 +14,6 @@ import org.springframework.context.annotation.Configuration;
 class ImportConfiguration {
 
     private static final int LOOKUP_BATCH_SIZE = 500;
-
-    @Bean
-    Clock importClock() {
-        return Clock.systemUTC();
-    }
 
     @Bean
     CsvFrameReader csvFrameReader(Validator validator, FrameStore frames) {

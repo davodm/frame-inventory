@@ -26,7 +26,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
     void readsStoredHistoryWithExtraProperties() {
         long frameId = 1_300_100_001L;
         Instant changedAt = Instant.parse("2026-11-29T11:00:00Z");
-        frameStore.save(new FrameWrite(draftFrame(frameId, null, changedAt, 0), createdChange(changedAt)));
+        frameStore.save(new FrameWrite(draftFrame(frameId, null, changedAt, 0), createdChange()));
         jdbc.update("""
                 UPDATE frame_change SET field_changes = ?
                 WHERE frame_pk = (SELECT id FROM frame WHERE frame_id = ?)
@@ -94,7 +94,6 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 FrameChangeType.CREATED,
                 FrameChangeSource.CSV_IMPORT,
                 "System",
-                Instant.parse("2026-11-29T09:00:00Z"),
                 null,
                 List.of(new FieldChange("frame", "frame", null, "created")));
 
@@ -124,7 +123,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
         long frameId = 3_000_000_101L;
         Frame created = frameStore.save(new FrameWrite(
                 draftFrame(frameId, null, Instant.parse("2026-11-29T10:00:00Z"), 0),
-                createdChange(Instant.parse("2026-11-29T10:00:00Z"))));
+                createdChange()));
         FrameLocation movedLocation = new FrameLocation(
                 null,
                 null,
@@ -147,7 +146,6 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 FrameChangeType.UPDATED,
                 FrameChangeSource.UI,
                 "Maya Patel",
-                Instant.parse("2026-11-29T10:05:00Z"),
                 null,
                 List.of(new FieldChange("location.postcode", "Postcode", null, "SE1 8SW")));
 
@@ -167,14 +165,14 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
         long secondFrameId = 3_000_000_202L;
         frameStore.save(new FrameWrite(
                 draftFrame(firstFrameId, null, Instant.parse("2026-11-29T11:00:00Z"), 0),
-                createdChange(Instant.parse("2026-11-29T11:00:00Z"))));
+                createdChange()));
         Frame secondFrame = withLinks(
                 draftFrame(secondFrameId, null, Instant.parse("2026-11-29T11:01:00Z"), 0),
                 Set.of(firstFrameId));
 
         frameStore.save(new FrameWrite(
                 secondFrame,
-                createdChange(Instant.parse("2026-11-29T11:01:00Z"))));
+                createdChange()));
 
         assertThat(frameStore.findByFrameId(firstFrameId).orElseThrow().linkedFrameIds())
                 .containsExactly(secondFrameId);
@@ -193,17 +191,16 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
         Instant peerCreatedAt = Instant.parse("2026-11-29T11:02:00Z");
         frameStore.save(new FrameWrite(
                 withLinks(draftFrame(unaffectedId, null, peerCreatedAt, 0), Set.of(secondFrameId)),
-                createdChange(peerCreatedAt)));
+                createdChange()));
         long addedPeerId = 3_000_000_204L;
         frameStore.save(new FrameWrite(
-                draftFrame(addedPeerId, null, peerCreatedAt, 0), createdChange(peerCreatedAt)));
+                draftFrame(addedPeerId, null, peerCreatedAt, 0), createdChange()));
 
         Frame beforeRemoval = frameStore.findByFrameId(secondFrameId).orElseThrow();
-        Instant removedAt = Instant.parse("2026-11-29T11:03:00Z");
         Frame afterRemoval = frameStore.save(new FrameWrite(
                 withLinks(beforeRemoval, Set.of(unaffectedId, addedPeerId)),
                 new FrameChangeDraft(FrameChangeType.UPDATED, FrameChangeSource.CSV_IMPORT,
-                        "link-importer", removedAt, null, List.of())));
+                        "link-importer", null, List.of())));
 
         assertThat(afterRemoval.version()).isEqualTo(beforeRemoval.version() + 1);
         assertThat(afterRemoval.updatedAt()).isAfter(beforeRemoval.updatedAt());
@@ -217,7 +214,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
             assertThat(change.frameVersion()).isEqualTo(2);
             assertThat(change.source()).isEqualTo(FrameChangeSource.CSV_IMPORT);
             assertThat(change.actor()).isEqualTo("link-importer");
-            assertThat(change.changedAt()).isEqualTo(removedAt);
+            assertThat(change.changedAt()).isEqualTo(frameStore.findHistory(secondFrameId).getFirst().changedAt());
             assertThat(change.fieldChanges()).containsExactly(linkChange(secondFrameId, false));
         });
         assertThat(frameStore.findByFrameId(unaffectedId).orElseThrow().version()).isZero();
@@ -238,7 +235,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                         "old-value")));
         Frame created = frameStore.save(new FrameWrite(
                 initial,
-                createdChange(Instant.parse("2026-11-29T12:00:00Z"))));
+                createdChange()));
         Frame edited = withExternalReferences(
                 draftFrame(
                         frameId,
@@ -253,7 +250,6 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 FrameChangeType.UPDATED,
                 FrameChangeSource.UI,
                 "Maya Patel",
-                Instant.parse("2026-11-29T12:05:00Z"),
                 null,
                 List.of(new FieldChange(
                         "externalReferences.BROADSIGN.DISPLAY_UNIT",
@@ -276,7 +272,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
         long frameId = 3_000_000_401L;
         Frame original = frameStore.save(new FrameWrite(
                 draftFrame(frameId, null, Instant.parse("2026-11-29T13:00:00Z"), 0),
-                createdChange(Instant.parse("2026-11-29T13:00:00Z"))));
+                createdChange()));
         Frame firstEdit = draftFrame(
                 frameId,
                 null,
@@ -286,7 +282,6 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 FrameChangeType.UPDATED,
                 FrameChangeSource.UI,
                 "Maya Patel",
-                Instant.parse("2026-11-29T13:01:00Z"),
                 null,
                 List.of(new FieldChange("description", "Description", null, "first edit")));
         frameStore.save(new FrameWrite(firstEdit, update));
@@ -307,13 +302,12 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
         long frameId = 3_000_000_402L;
         long peerId = 3_000_000_403L;
         Instant changedAt = Instant.parse("2026-11-29T13:10:00Z");
-        frameStore.save(new FrameWrite(draftFrame(peerId, null, changedAt, 0), createdChange(changedAt)));
+        frameStore.save(new FrameWrite(draftFrame(peerId, null, changedAt, 0), createdChange()));
         Frame frame = withLinks(draftFrame(frameId, null, changedAt, 0), Set.of(peerId));
         FrameChangeDraft changeWithUnknownImportJob = new FrameChangeDraft(
                 FrameChangeType.CREATED,
                 FrameChangeSource.CSV_IMPORT,
                 "System",
-                Instant.parse("2026-11-29T13:10:00Z"),
                 Long.MAX_VALUE,
                 List.of(new FieldChange("frame", "frame", null, "created")));
 
@@ -338,7 +332,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
             Instant changedAt = Instant.parse("2026-11-29T14:00:00Z");
             frameStore.save(new FrameWrite(
                     draftFrame(frameId, null, changedAt, 0),
-                    createdChange(changedAt)));
+                    createdChange()));
         }
 
         List<Frame> batch = frameStore.findBatchAfter(3_000_000_501L, 2);
@@ -361,12 +355,12 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 withExternalReferences(
                         draftFrame(firstFrameId, null, changedAt, 0),
                         List.of(sharedReference)),
-                createdChange(changedAt)));
+                createdChange()));
         frameStore.save(new FrameWrite(
                 withExternalReferences(
                         draftFrame(secondFrameId, null, changedAt, 0),
                         List.of(sharedReference)),
-                createdChange(changedAt)));
+                createdChange()));
 
         assertThat(frameStore.findByFrameIds(List.of(firstFrameId, secondFrameId)))
                 .allSatisfy(frame -> assertThat(frame.externalReferences())
@@ -382,7 +376,7 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 originalCreatedAt);
         Frame created = frameStore.save(new FrameWrite(
                 initial,
-                createdChange(originalCreatedAt)));
+                createdChange()));
         Frame edited = withCreatedAt(
                 draftFrame(
                         frameId,
@@ -394,7 +388,6 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 FrameChangeType.UPDATED,
                 FrameChangeSource.UI,
                 "Maya Patel",
-                Instant.parse("2026-11-29T15:05:00Z"),
                 null,
                 List.of(new FieldChange("description", "Description", null, "edited")));
 
@@ -431,12 +424,11 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 Set.of());
     }
 
-    private static FrameChangeDraft createdChange(Instant changedAt) {
+    private static FrameChangeDraft createdChange() {
         return new FrameChangeDraft(
                 FrameChangeType.CREATED,
                 FrameChangeSource.UI,
                 "Maya Patel",
-                changedAt,
                 null,
                 List.of(new FieldChange("frame", "frame", null, "created")));
     }

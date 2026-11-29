@@ -29,7 +29,7 @@ class FrameService {
                 command.statusReason(), now, now, 0, command.domainLocation(), command.domainFormat(),
                 command.domainCommercial(), references, Set.of());
         FrameChangeDraft change = new FrameChangeDraft(FrameChangeType.CREATED, FrameChangeSource.UI,
-                actor, now, null, ChangeDetector.detect(FrameSnapshot.empty(), FrameSnapshot.from(draft)));
+                actor, null, ChangeDetector.detect(FrameSnapshot.empty(), FrameSnapshot.from(draft)));
         return store.save(new FrameWrite(draft, change));
     }
 
@@ -52,16 +52,15 @@ class FrameService {
         validateReplacementStatus(current.status(), command);
         validateCommonRules(command);
         List<FrameExternalReference> references = externalReferences(command.externalReferences());
-        Instant updatedAt = nextUpdateTime(current.updatedAt());
         Frame replacement = new Frame(frameId, command.description(), current.status(),
-                command.statusReason(), current.createdAt(), updatedAt, current.version(),
+                command.statusReason(), current.createdAt(), current.updatedAt(), current.version(),
                 command.domainLocation(), command.domainFormat(), command.domainCommercial(),
                 references, current.linkedFrameIds());
         if (EditableState.from(current).equals(EditableState.from(replacement))) {
             return current;
         }
         FrameChangeDraft change = new FrameChangeDraft(FrameChangeType.UPDATED, FrameChangeSource.UI,
-                actor, updatedAt, null, ChangeDetector.detect(FrameSnapshot.from(current), FrameSnapshot.from(replacement)));
+                actor, null, ChangeDetector.detect(FrameSnapshot.from(current), FrameSnapshot.from(replacement)));
         return store.save(new FrameWrite(replacement, change));
     }
 
@@ -70,12 +69,6 @@ class FrameService {
             throw new FrameValidationException("status", "STATUS_CHANGE_UNSUPPORTED",
                     "must match the current status");
         }
-    }
-
-    private static Instant nextUpdateTime(Instant previous) {
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        // A changed timestamp dirties the root row even for an External Reference-only edit.
-        return now.isAfter(previous) ? now : previous.plus(1, ChronoUnit.MICROS);
     }
 
     private static void validateCommonRules(FrameWriteInput input) {

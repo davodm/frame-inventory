@@ -1,15 +1,12 @@
 package com.global.ct.frameinventory.frame;
 
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 public record FrameImportGroup(
         List<FrameImportCandidate> candidates,
         String actor,
-        Instant changedAt,
         long importJobId) {
 
     public FrameImportGroup {
@@ -24,7 +21,6 @@ public record FrameImportGroup(
         if (actor == null || actor.isBlank()) {
             throw new IllegalArgumentException("actor is required");
         }
-        Objects.requireNonNull(changedAt, "changedAt");
         if (importJobId <= 0) {
             throw new IllegalArgumentException("importJobId must be positive");
         }

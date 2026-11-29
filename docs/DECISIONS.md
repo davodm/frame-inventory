@@ -200,7 +200,7 @@ Keep the application-written `frame_change` table. Append one immutable Frame Ch
 
 Use a shared `ChangeDetector` with an explicit ordered list of business fields for UI and CSV writes. Preserve the stored `field`, `before`, and `after` properties. The history API returns `field`, `label`, `from`, and `to`, resolving labels from the field list when history is read. Unknown historical fields use their stored key as the label.
 
-The CSV worker passes the submitter captured at upload, the `CSV_IMPORT` source, and the Import Job ID when writing each import unit. History uses the application's write timestamp. An import unit and its history commit or roll back together, and unchanged or invalid rows produce no events.
+The CSV worker passes the submitter captured at upload, the `CSV_IMPORT` source, and the Import Job ID when writing each import unit. The store samples one history timestamp after acquiring the frame locks and shares it across every event in the write. An import unit and its history commit or roll back together, and unchanged or invalid rows produce no events.
 
 The Java diff logic can be tested independently, and existing MariaDB integration tests cover rollback, import attribution, and repeat imports. A reviewer can trace a Frame Change from the application write through the transaction to the timeline. The cost is maintaining the list of audited fields and routing every frame mutation through `FrameStore`.
 
@@ -218,3 +218,7 @@ Reviewed `93636d2...d74ff00`. In MariaDB, two edits with the same tag and a new 
 New creation events record initial business values. Editable-state equality determines no-ops independently of the audit field list. Strict JSON parsing is scoped to frame writes, field validation runs before numeric narrowing, and unexpected failures return a traceable problem response. The options service owns suggestion filtering and retains the spelling and spacing of stored values.
 
 Verification included forced database contention, link additions and removals, stale peer tags, rollback on history failure, field validation, and a debug-log check for raw exception messages. The backend suite passed all 91 tests against the existing MariaDB test setup.
+
+### 2026-11-29 — History ordering under contention
+
+Reviewed `079189b`. An import waiting for a row lock could record a later frame version with an earlier history timestamp. The store now samples the history timestamp after acquiring the frame locks. The contention test measures the time while the import is blocked and verifies the imported change follows the preceding edit.

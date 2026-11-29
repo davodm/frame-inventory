@@ -139,7 +139,7 @@ class FrameApiIntegrationTest extends MariaDbIntegrationTest {
         assertThat(body.get("updatedAt").asText()).isEqualTo(body.get("createdAt").asText());
         assertThat(frameStore.findHistory(body.get("frameId").longValue()))
                 .singleElement().satisfies(change -> {
-                    assertThat(change.changedAt()).isEqualTo(createdAt);
+                    assertThat(change.changedAt()).isAfterOrEqualTo(createdAt);
                     assertThat(change.fieldChanges()).containsExactlyInAnyOrder(
                             initial("description", "Description", "Frame above the concourse"),
                             initial("status", "Status", "DRAFT"),

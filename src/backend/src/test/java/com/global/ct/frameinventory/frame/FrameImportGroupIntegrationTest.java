@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.global.ct.frameinventory.MariaDbIntegrationTest;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -28,13 +29,13 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
         long jobId = importJobId();
         Instant createdAt = Instant.parse("2022-10-01T15:22:50Z");
         Instant modifiedAt = Instant.parse("2026-05-11T21:11:41Z");
-        Instant changedAt = Instant.parse("2026-11-29T12:00:00Z");
+        Instant startedAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
         FrameImportResult result = frameStore.importGroup(new FrameImportGroup(
                 List.of(
                         candidate(firstId, createdAt, modifiedAt, Set.of(secondId)),
                         candidate(secondId, createdAt, modifiedAt, Set.of(firstId))),
-                "CSV operator", changedAt, jobId));
+                "CSV operator", jobId));
 
         assertThat(result.outcomes()).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
                 firstId, FrameImportOutcome.CREATED,
@@ -52,7 +53,8 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
             assertThat(change.type()).isEqualTo(FrameChangeType.CREATED);
             assertThat(change.source()).isEqualTo(FrameChangeSource.CSV_IMPORT);
             assertThat(change.actor()).isEqualTo("CSV operator");
-            assertThat(change.changedAt()).isEqualTo(changedAt);
+            assertThat(change.changedAt()).isAfterOrEqualTo(startedAt);
+            assertThat(change.changedAt()).isEqualTo(frameStore.findHistory(secondId).getFirst().changedAt());
             assertThat(change.importJobId()).isEqualTo(jobId);
             assertThat(change.fieldChanges()).contains(
                     new FieldChange("status", "Status", null, "LIVE"),
@@ -75,30 +77,29 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                 imported.location(), imported.format(), imported.commercial(),
                 imported.externalReferences(), Set.of());
         frameStore.save(new FrameWrite(initial, new FrameChangeDraft(
-                FrameChangeType.CREATED, FrameChangeSource.UI, "Editor", originalCreatedAt,
+                FrameChangeType.CREATED, FrameChangeSource.UI, "Editor",
                 null, List.of(new FieldChange("status", "Status", null, "DRAFT")))));
-        Instant firstCommit = Instant.parse("2026-11-29T12:10:00Z");
 
         FrameImportResult first = frameStore.importGroup(new FrameImportGroup(
-                List.of(imported), "CSV operator", firstCommit, importJobId()));
+                List.of(imported), "CSV operator", importJobId()));
 
         Frame updated = frameStore.findByFrameId(frameId).orElseThrow();
         assertThat(first.outcomes()).containsEntry(frameId, FrameImportOutcome.UPDATED);
         assertThat(updated.description()).isEqualTo("Keep this description");
         assertThat(updated.status()).isEqualTo(FrameStatus.LIVE);
         assertThat(updated.createdAt()).isEqualTo(originalCreatedAt);
-        assertThat(updated.updatedAt()).isEqualTo(firstCommit);
+        assertThat(updated.updatedAt()).isEqualTo(frameStore.findHistory(frameId).getFirst().changedAt());
         assertThat(updated.version()).isEqualTo(1);
         assertThat(frameStore.findHistory(frameId).getFirst().fieldChanges())
                 .containsExactly(new FieldChange("status", "Status", "DRAFT", "LIVE"));
 
         FrameImportResult second = frameStore.importGroup(new FrameImportGroup(
-                List.of(imported), "CSV operator", firstCommit.plusSeconds(60), importJobId()));
+                List.of(imported), "CSV operator", importJobId()));
 
         Frame unchanged = frameStore.findByFrameId(frameId).orElseThrow();
         assertThat(second.outcomes()).containsEntry(frameId, FrameImportOutcome.UNCHANGED);
         assertThat(unchanged.version()).isEqualTo(1);
-        assertThat(unchanged.updatedAt()).isEqualTo(firstCommit);
+        assertThat(unchanged.updatedAt()).isEqualTo(updated.updatedAt());
         assertThat(frameStore.findHistory(frameId)).hasSize(2);
     }
 
@@ -112,13 +113,13 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                 List.of(
                         candidate(firstId, createdAt, modifiedAt, Set.of(secondId)),
                         candidate(secondId, createdAt, modifiedAt, Set.of(firstId))),
-                "CSV operator", Instant.parse("2026-11-29T12:20:00Z"), importJobId()));
+                "CSV operator", importJobId()));
 
         FrameImportResult result = frameStore.importGroup(new FrameImportGroup(
                 List.of(
                         candidate(firstId, createdAt, modifiedAt, Set.of()),
                         candidate(secondId, createdAt, modifiedAt, Set.of())),
-                "CSV operator", Instant.parse("2026-11-29T12:21:00Z"), importJobId()));
+                "CSV operator", importJobId()));
 
         assertThat(result.outcomes()).containsOnly(
                 java.util.Map.entry(firstId, FrameImportOutcome.UPDATED),
@@ -147,7 +148,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                 List.of(
                         candidate(firstId, sourceTime, sourceTime, Set.of(secondId)),
                         candidate(secondId, sourceTime, sourceTime, Set.of(firstId))),
-                "CSV operator", Instant.parse("2026-11-29T12:30:00Z"), Long.MAX_VALUE)))
+                "CSV operator", Long.MAX_VALUE)))
                 .isInstanceOf(RuntimeException.class);
 
         assertThat(frameStore.findByFrameId(firstId)).isEmpty();

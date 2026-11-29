@@ -21,6 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
@@ -41,6 +42,9 @@ class FrameHistoryApiIntegrationTest extends MariaDbIntegrationTest {
     @Autowired
     private ImportJobStore jobs;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     @Test
     void filtersBeforePagingAndUsesEventIdToBreakTimestampTies() throws Exception {
         long frameId = 2_300_006_001L;
@@ -51,6 +55,11 @@ class FrameHistoryApiIntegrationTest extends MariaDbIntegrationTest {
                 new FieldChange("description", "Description", "Initial", "Edited"));
         save(frameId, edited.version(), "Reimported", FrameChangeType.UPDATED, FrameChangeSource.CSV_IMPORT, jobId,
                 new FieldChange("description", "Description", "Edited", "Reimported"));
+        jdbc.update("""
+                UPDATE frame_change
+                SET changed_at = ?
+                WHERE frame_pk = (SELECT id FROM frame WHERE frame_id = ?)
+                """, java.sql.Timestamp.from(CHANGE_TIME), frameId);
 
         mvc.perform(get("/api/frames/{frameId}/history", frameId))
                 .andExpect(status().isOk())
@@ -138,6 +147,6 @@ class FrameHistoryApiIntegrationTest extends MariaDbIntegrationTest {
                 empty.location(), empty.format(), empty.commercial(), List.of(), Set.of());
         String actor = source == FrameChangeSource.UI ? "editor" : "import-operator";
         return frames.save(new FrameWrite(frame,
-                new FrameChangeDraft(type, source, actor, CHANGE_TIME, importJobId, List.of(change))));
+                new FrameChangeDraft(type, source, actor, importJobId, List.of(change))));
     }
 }
