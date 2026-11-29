@@ -1,0 +1,21 @@
+this is a take-home exercise. we are in the middle of building up the project. read the docs and project well, and and propose the REST API for adding, viewing and editing frame and searching.
+
+including but not limited to:
+
+- path, request/response records
+- validation rules per field
+- status codes
+- the problem detail error shape
+- how optimistic locking is exposed
+
+-no code
+
+---
+
+- could we have version in the body or etag + if-match?
+- status reason required if it's not live or draft
+- how the acting user is read (e.g. X-User header)
+
+---
+
+add a decision “API conventions” to [DECISIONS.md](docs/DECISIONS.md) in the same format as the existing entries, based on the exploration above and my suggestions
