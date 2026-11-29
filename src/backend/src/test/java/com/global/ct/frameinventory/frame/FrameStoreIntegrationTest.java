@@ -197,10 +197,12 @@ class FrameStoreIntegrationTest extends MariaDbIntegrationTest {
                 draftFrame(addedPeerId, null, peerCreatedAt, 0), createdChange()));
 
         Frame beforeRemoval = frameStore.findByFrameId(secondFrameId).orElseThrow();
+        Frame replacement = withLinks(beforeRemoval, Set.of(unaffectedId, addedPeerId));
         Frame afterRemoval = frameStore.save(new FrameWrite(
-                withLinks(beforeRemoval, Set.of(unaffectedId, addedPeerId)),
+                replacement,
                 new FrameChangeDraft(FrameChangeType.UPDATED, FrameChangeSource.CSV_IMPORT,
-                        "link-importer", null, List.of())));
+                        "link-importer", null,
+                        ChangeDetector.detect(FrameSnapshot.from(beforeRemoval), FrameSnapshot.from(replacement)))));
 
         assertThat(afterRemoval.version()).isEqualTo(beforeRemoval.version() + 1);
         assertThat(afterRemoval.updatedAt()).isAfter(beforeRemoval.updatedAt());

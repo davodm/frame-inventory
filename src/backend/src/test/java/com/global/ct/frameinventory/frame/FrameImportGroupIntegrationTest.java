@@ -48,7 +48,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
         assertThat(first.updatedAt()).isEqualTo(modifiedAt);
         assertThat(first.version()).isZero();
         assertThat(second.version()).isZero();
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM frame_link", Integer.class)).isEqualTo(1);
+        assertThat(linkCountFor(firstId)).isEqualTo(1);
         assertThat(frameStore.findHistory(firstId)).singleElement().satisfies(change -> {
             assertThat(change.type()).isEqualTo(FrameChangeType.CREATED);
             assertThat(change.source()).isEqualTo(FrameChangeSource.CSV_IMPORT);
@@ -135,7 +135,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
         assertThat(frameStore.findHistory(firstId).getFirst().fieldChanges())
                 .containsExactly(new FieldChange(
                         "linkedFrameIds." + secondId, "Linked frame", Long.toString(secondId), null));
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM frame_link", Integer.class)).isZero();
+        assertThat(linkCountFor(firstId)).isZero();
     }
 
     @Test
@@ -171,6 +171,15 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                 List.of(new FrameExternalReference(
                         ExternalSystem.BROADSIGN, ExternalReferenceType.DOMAIN, "5123637")),
                 links);
+    }
+
+    private int linkCountFor(long frameId) {
+        return jdbc.queryForObject("""
+                SELECT COUNT(*)
+                FROM frame_link link
+                JOIN frame ON frame.id IN (link.lower_frame_pk, link.upper_frame_pk)
+                WHERE frame.frame_id = ?
+                """, Integer.class, frameId);
     }
 
     private long importJobId() {

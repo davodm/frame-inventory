@@ -5,8 +5,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.ToDoubleFunction;
 import java.util.stream.Collectors;
@@ -70,25 +68,6 @@ public final class ChangeDetector {
             if (!equal(from, to)) {
                 changes.add(new FieldChange(field.key(), field.label(), auditValue(from), auditValue(to)));
             }
-        }
-        changes.addAll(detectLinks(before.linkedFrameIds(), after.linkedFrameIds()));
-        return List.copyOf(changes);
-    }
-
-    public static List<FieldChange> detectLinks(Set<Long> before, Set<Long> after) {
-        Set<Long> removed = new TreeSet<>(before);
-        removed.removeAll(after);
-        Set<Long> added = new TreeSet<>(after);
-        added.removeAll(before);
-
-        List<FieldChange> changes = new ArrayList<>();
-        for (long id : removed) {
-            String value = Long.toString(id);
-            changes.add(new FieldChange(LINK_PREFIX + value, LINK_LABEL, value, null));
-        }
-        for (long id : added) {
-            String value = Long.toString(id);
-            changes.add(new FieldChange(LINK_PREFIX + value, LINK_LABEL, null, value));
         }
         return List.copyOf(changes);
     }

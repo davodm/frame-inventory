@@ -108,13 +108,11 @@ class JpaFrameStore implements FrameStore {
         applyLinkDelta(entity, peers, links);
 
         List<FieldChange> changes = new ArrayList<>(write.change().fieldChanges());
-        changes.addAll(ChangeDetector.detectLinks(existingLinks, frame.linkedFrameIds()));
+        changes.addAll(links.fieldChanges());
         List<FrameChangeEntity> history = new ArrayList<>();
         for (long peerId : affectedPeers) {
-            Set<Long> from = links.removed().contains(peerId) ? Set.of(frame.frameId()) : Set.of();
-            Set<Long> to = links.added().contains(peerId) ? Set.of(frame.frameId()) : Set.of();
             history.add(changeEvent(peers.get(peerId), FrameChangeType.UPDATED, write.change(), changedAt,
-                    ChangeDetector.detectLinks(from, to)));
+                    List.of(linkChange(frame.frameId(), links.added().contains(peerId)))));
         }
         history.addFirst(changeEvent(entity, write.change().type(), write.change(), changedAt, changes));
         changeRepository.saveAllAndFlush(history);
@@ -206,7 +204,9 @@ class JpaFrameStore implements FrameStore {
 
             desiredFrames.put(candidate.frameId(), desired);
             FrameSnapshot before = current == null ? FrameSnapshot.empty() : FrameSnapshot.from(current);
-            changesByFrameId.put(candidate.frameId(), ChangeDetector.detect(before, FrameSnapshot.from(desired)));
+            List<FieldChange> changes = new ArrayList<>(ChangeDetector.detect(before, FrameSnapshot.from(desired)));
+            changes.addAll(LinkDelta.between(before.linkedFrameIds(), desired.linkedFrameIds()).fieldChanges());
+            changesByFrameId.put(candidate.frameId(), changes);
             if (current == null) {
                 outcomes.put(candidate.frameId(), FrameImportOutcome.CREATED);
                 newlyCreatedIds.add(candidate.frameId());
@@ -222,7 +222,8 @@ class JpaFrameStore implements FrameStore {
             Set<Long> desiredLinks = finalLinks.getOrDefault(current.frameId(), current.linkedFrameIds());
             if (!current.linkedFrameIds().equals(desiredLinks)) {
                 desiredFrames.put(current.frameId(), copyWithLinksAndTime(current, desiredLinks, changedAt));
-                changesByFrameId.put(current.frameId(), ChangeDetector.detectLinks(current.linkedFrameIds(), desiredLinks));
+                changesByFrameId.put(current.frameId(), LinkDelta.between(current.linkedFrameIds(), desiredLinks)
+                        .fieldChanges());
             }
         }
 
@@ -508,6 +509,12 @@ class JpaFrameStore implements FrameStore {
         }
     }
 
+    private static FieldChange linkChange(long peerId, boolean added) {
+        String value = Long.toString(peerId);
+        String field = "linkedFrameIds." + value;
+        return new FieldChange(field, ChangeDetector.labelFor(field), added ? null : value, added ? value : null);
+    }
+
     private record LinkDelta(Set<Long> added, Set<Long> removed) {
         static LinkDelta between(Set<Long> before, Set<Long> after) {
             Set<Long> added = new HashSet<>(after);
@@ -521,6 +528,13 @@ class JpaFrameStore implements FrameStore {
             Set<Long> all = new TreeSet<>(added);
             all.addAll(removed);
             return all;
+        }
+
+        List<FieldChange> fieldChanges() {
+            List<FieldChange> changes = new ArrayList<>();
+            new TreeSet<>(removed).forEach(id -> changes.add(linkChange(id, false)));
+            new TreeSet<>(added).forEach(id -> changes.add(linkChange(id, true)));
+            return changes;
         }
     }
 

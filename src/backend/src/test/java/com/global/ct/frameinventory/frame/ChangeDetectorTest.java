@@ -19,12 +19,11 @@ class ChangeDetectorTest {
                 new FieldChange("description", "Description", null, "Description text"),
                 new FieldChange("status", "Status", null, "DRAFT"),
                 new FieldChange("commercial.impactWeight", "Impact weight", null, "1.00"),
-                new FieldChange("externalReferences.PRICING.PRICE_ENTITY", "Price entity ID", null, "007"),
-                new FieldChange("linkedFrameIds.21", "Linked frame", null, "21"));
+                new FieldChange("externalReferences.PRICING.PRICE_ENTITY", "Price entity ID", null, "007"));
     }
 
     @Test
-    void detectsClearsAndOrdersReferenceAndLinkChanges() {
+    void detectsClearsAndOrdersReferenceChangesWhileIgnoringLinks() {
         FrameSnapshot before = snapshot("Cleared", FrameStatus.DRAFT, null,
                 List.of(reference(ExternalSystem.PRICING, ExternalReferenceType.PRICE_ENTITY, "Cleared"),
                         reference(ExternalSystem.BROADSIGN, ExternalReferenceType.FRAME, "Old ID")),
@@ -36,11 +35,7 @@ class ChangeDetectorTest {
         assertThat(ChangeDetector.detect(before, after)).containsExactly(
                 new FieldChange("description", "Description", "Cleared", null),
                 new FieldChange("externalReferences.BROADSIGN.FRAME", "Broadsign frame ID", "Old ID", "New ID"),
-                new FieldChange("externalReferences.PRICING.PRICE_ENTITY", "Price entity ID", "Cleared", null),
-                new FieldChange("linkedFrameIds.10", "Linked frame", "10", null),
-                new FieldChange("linkedFrameIds.20", "Linked frame", "20", null),
-                new FieldChange("linkedFrameIds.2", "Linked frame", null, "2"),
-                new FieldChange("linkedFrameIds.4", "Linked frame", null, "4"));
+                new FieldChange("externalReferences.PRICING.PRICE_ENTITY", "Price entity ID", "Cleared", null));
     }
 
     @Test

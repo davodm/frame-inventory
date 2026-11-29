@@ -200,7 +200,7 @@ Represent this with a new Flyway migration rather than editing the original sche
 
 Keep the application-written `frame_change` table. Append one immutable Frame Change per changed frame version through `FrameStore`, in the same MariaDB transaction as the frame mutation. Each event stores the actor, change timestamp, source, optional Import Job ID, and a JSON array of business-field diffs. This matches the prototype timeline, which groups `field`, `from`, and `to` values under one actor and timestamp. Creation events record initial values, and a symmetric link change produces an event for each affected frame.
 
-Use a shared `ChangeDetector` with an explicit ordered list of business fields for UI and CSV writes. Preserve the stored `field`, `before`, and `after` properties. The history API returns `field`, `label`, `from`, and `to`, resolving labels from the field list when history is read. Unknown historical fields use their stored key as the label.
+Use a shared `ChangeDetector` with an explicit ordered list of business fields for UI and CSV writes. The store appends link diffs after those fields. Preserve the stored `field`, `before`, and `after` properties. The history API returns `field`, `label`, `from`, and `to`, resolving labels from the field list when history is read. Unknown historical fields use their stored key as the label.
 
 The CSV worker passes the submitter captured at upload, the `CSV_IMPORT` source, and the Import Job ID when writing each import unit. The store samples one history timestamp after acquiring the frame locks and shares it across every event in the write. An import unit and its history commit or roll back together, and unchanged or invalid rows produce no events.
 
