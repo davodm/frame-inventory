@@ -1,0 +1,65 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8M45XZ4A5GETHA2XX7MHVTS",
+  "session_id": "01a22814-c0fa-7c13-ab25-e44fc7558e3b",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T17:03:27.428818Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/DECISIONS.md",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameImportGroup.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameStore.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/persistence/JpaFrameStore.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/CsvFrameReader.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportConfiguration.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportGroupTransaction.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/ImportJobRunner.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/FullInventoryImportIntegrationTest.java"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.2-sol",
+  "turn_id": "05c6c664befd",
+  "checkpoint_transcript_start": 665,
+  "transcript_lines_at_start": 665,
+  "compact_transcript_start": 106,
+  "token_usage": {
+    "input_tokens": 27,
+    "cache_creation_tokens": 9973,
+    "cache_read_tokens": 2402029,
+    "output_tokens": 5666,
+    "api_call_count": 9
+  },
+  "session_token_usage": {
+    "input_tokens": 8401,
+    "cache_creation_tokens": 268471,
+    "cache_read_tokens": 18337103,
+    "output_tokens": 79622,
+    "api_call_count": 110,
+    "subagent_tokens": {
+      "input_tokens": 168103,
+      "cache_creation_tokens": 0,
+      "cache_read_tokens": 2047176,
+      "output_tokens": 13891,
+      "api_call_count": 34
+    },
+    "subagent_tokens_complete": true
+  },
+  "redaction": {
+    "replacements": 2,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 5
+  }
+}
