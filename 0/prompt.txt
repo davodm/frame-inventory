@@ -1,0 +1,13 @@
+let's plan ahead carefully with details for front-end:
+
+- read [README.md](design-system/README.md) , [SKILL.md](design-system/SKILL.md) , [shell.jsx](design-system/shell.jsx) and [direction-a.jsx](design-system/direction-a.jsx) . Copy [tokens.css](design-system/tokens.css) , [styles.css](design-system/styles.css) and the fonts into src/frontend/src/design-system and import them in [main.tsx](src/frontend/src/main.tsx) .
+- port Icon, Brand, Topbar, Rail, PageHead, StatusChip, KVGrid and Timeline to typed TSX in src/components, keeping the original class names. no UI library, no new colours or font sizes.
+- create src/api/client.ts: a fetch wrapper that sends X-User, parses ProblemDetail into a typed ApiError (status, title, detail, field errors, requestId), and turns network failures into a clear error.
+- add typed functions in frames.ts and imports.ts matching the backend DTOs. Set up TanStack Query, React Router, Vitest and Testing Library. unit-test the error parsing.
+- build AppShell with Rail (Frames, Import CSV), Topbar with breadcrumbs and an "Acting as" name (kept in localStorage, default "Guest", used for X-User), and routes for /frames, /frames/new, /frames/:frameId, /frames/:frameId/edit, /frames/:frameId/history and /imports with placeholder pages.
+- check sentence case and no hard-coded colours.
+- then do the commit or commits
+
+---
+
+Please implement the plan.
