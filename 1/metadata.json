@@ -1,0 +1,61 @@
+{
+  "cli_version": "0.13.5",
+  "checkpoint_id": "01M8KF6YPTT3X3QTZZYJEK2SAR",
+  "session_id": "01a22520-3a3c-70c2-a89f-abbe6a57a3c3",
+  "strategy": "manual-commit",
+  "created_at": "2026-11-29T10:57:01.225162Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameFieldChanges.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameImportCandidate.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameImportConflictException.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameImportGroup.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameImportOutcome.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameImportResult.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/FrameStore.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/frame/persistence/JpaFrameStore.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/CsvFrameReader.java",
+    "src/backend/src/main/java/com/global/ct/frameinventory/importing/FrameImportPlanner.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/frame/FrameImportGroupIntegrationTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/CsvFrameReaderTest.java",
+    "src/backend/src/test/java/com/global/ct/frameinventory/importing/FrameImportPlannerTest.java"
+  ],
+  "agent": "Codex",
+  "model": "gpt-5.6-sol",
+  "turn_id": "c45f509084e0",
+  "checkpoint_transcript_start": 451,
+  "transcript_lines_at_start": 451,
+  "compact_transcript_start": 67,
+  "token_usage": {
+    "input_tokens": 87,
+    "cache_creation_tokens": 83280,
+    "cache_read_tokens": 5937657,
+    "output_tokens": 38759,
+    "api_call_count": 29
+  },
+  "session_token_usage": {
+    "input_tokens": 458,
+    "cache_creation_tokens": 333094,
+    "cache_read_tokens": 11849636,
+    "output_tokens": 99016,
+    "api_call_count": 92
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 5
+  }
+}

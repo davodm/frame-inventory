@@ -1,0 +1,11 @@
+let's plan ahead properly for implementation:
+
+1. first, the import job lifecycle per the decision: Flyway migration for the new statuses, outcome counts and a capped issues JSON; validation on size; multipart and headers and all other stuff.
+2. second, row processing: for each link group, one transaction through FrameStore that locks existing frames in ascending frame_id order, compares normalised business state, inserts or replaces CSV-managed fields and all other stuff.
+
+- make sure you test each part fully and do conventional commit
+- think deep to consider all details as needed
+
+---
+
+Please implement the plan.
