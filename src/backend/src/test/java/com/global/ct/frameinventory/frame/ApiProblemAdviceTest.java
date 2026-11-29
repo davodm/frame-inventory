@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.global.ct.frameinventory.MariaDbIntegrationTest;
+import com.global.ct.frameinventory.importing.CsvHeaderValidationException;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +47,17 @@ class ApiProblemAdviceTest extends MariaDbIntegrationTest {
         assertThat(logs.getAll()).contains("Unexpected API failure").doesNotContain("Private failure details");
     }
 
+    @Test
+    void returnsCsvHeaderFailuresAsUnprocessableContent() throws Exception {
+        mvc.perform(get("/api/test-csv-header-failure"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.code").value("CSV_HEADER_INVALID"))
+                .andExpect(jsonPath("$.errors[0].field").value("unexpected"))
+                .andExpect(jsonPath("$.errors[0].code").value("UNKNOWN_HEADER"))
+                .andExpect(jsonPath("$.errors[0].message").value("Header is not supported"));
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     static class ProbeConfiguration {
 
@@ -61,6 +74,13 @@ class ApiProblemAdviceTest extends MariaDbIntegrationTest {
         @GetMapping("/api/test-failure")
         void fail() {
             throw new IllegalStateException("Private failure details");
+        }
+
+        @GetMapping("/api/test-csv-header-failure")
+        void csvHeaderFailure() {
+            throw new CsvHeaderValidationException(List.of(
+                    new CsvHeaderValidationException.HeaderIssue(
+                            "unexpected", "UNKNOWN_HEADER", "Header is not supported")));
         }
     }
 }

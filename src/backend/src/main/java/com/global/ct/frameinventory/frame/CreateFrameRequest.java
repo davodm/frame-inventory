@@ -1,9 +1,9 @@
 package com.global.ct.frameinventory.frame;
 
-import com.global.ct.frameinventory.frame.FrameRequestFields.Commercial;
-import com.global.ct.frameinventory.frame.FrameRequestFields.ExternalReference;
-import com.global.ct.frameinventory.frame.FrameRequestFields.Format;
-import com.global.ct.frameinventory.frame.FrameRequestFields.Location;
+import com.global.ct.frameinventory.frame.FrameWriteInput.Commercial;
+import com.global.ct.frameinventory.frame.FrameWriteInput.ExternalReference;
+import com.global.ct.frameinventory.frame.FrameWriteInput.Format;
+import com.global.ct.frameinventory.frame.FrameWriteInput.Location;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -18,8 +18,8 @@ record CreateFrameRequest(
         @Valid Commercial commercial,
         List<@NotNull @Valid ExternalReference> externalReferences) {
 
-    FrameService.WriteFrame toCommand() {
-        return FrameRequestFields.toCommand(
+    FrameWriteInput toCommand() {
+        return FrameWriteInput.fromNullableGroups(
                 description, status, statusReason, location, format, commercial, externalReferences);
     }
 }

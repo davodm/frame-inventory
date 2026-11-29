@@ -1,5 +1,6 @@
 package com.global.ct.frameinventory.frame;
 
+import com.global.ct.frameinventory.importing.CsvHeaderValidationException;
 import java.net.URI;
 import java.util.Comparator;
 import java.util.List;
@@ -66,6 +67,16 @@ class ApiProblemAdvice extends ResponseEntityExceptionHandler {
     ProblemDetail invalidFrame(FrameValidationException exception) {
         return validationProblem(List.of(new FieldViolation(
                 exception.field(), exception.code(), exception.getMessage())));
+    }
+
+    @ExceptionHandler(CsvHeaderValidationException.class)
+    ProblemDetail invalidCsvHeader(CsvHeaderValidationException exception) {
+        ProblemDetail problem = problem(HttpStatus.UNPROCESSABLE_ENTITY, "CSV_HEADER_INVALID",
+                "CSV header is invalid", "The CSV header does not match the supported import format.");
+        problem.setProperty("errors", exception.issues().stream()
+                .map(issue -> new FieldViolation(issue.field(), issue.code(), issue.message()))
+                .toList());
+        return problem;
     }
 
     @ExceptionHandler(UnknownFormatException.class)
