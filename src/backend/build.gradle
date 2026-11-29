@@ -38,3 +38,9 @@ dependencies {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+tasks.named('processTestResources') {
+    from(rootProject.file('../../data/inventory_frame.csv')) {
+        into 'importing'
+    }
+}
