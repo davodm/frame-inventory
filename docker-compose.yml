@@ -28,13 +28,7 @@ services:
       context: ./src/frontend
     container_name: frame-inventory-frontend
     ports:
-      - "3000:3000"
-    environment:
-      VITE_BACKEND_URL: http://backend:8080
-    volumes:
-      - ./src/frontend/src:/app/src
-      - ./src/frontend/public:/app/public
-      - ./src/frontend/index.html:/app/index.html
+      - "3000:80"
     depends_on:
       - backend
     networks:
