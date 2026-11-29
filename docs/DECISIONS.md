@@ -345,3 +345,11 @@ Reviewed `079189b`. An import waiting for a row lock could record a later frame 
 ### 2026-11-29 — Import no-op detection
 
 Reviewed `079189b`. An empty audit diff controlled whether an import wrote an update, so omitting a field from the audit list could silently suppress writes. The UI and import paths now share the same normalised editable-state comparison. The detector runs after the write decision to describe the changed fields.
+
+### 2026-11-29 — Import complexity review
+
+aislop flagged the size of `CsvFrameReader` and `JpaFrameStore` and the length of `importGroup`. Commit `c472b27` split CSV header validation, row mapping, and link grouping into package-private helpers. Commit `ae535c7` broke `importGroup` into named private steps. The steps stay in `JpaFrameStore` because imports and UI saves share link loading, version handling, and Frame Change and outbox writes.
+
+Verification checked the public API, CSV issue codes and ordering, and database query and flush order. All 176 backend tests and 44 frontend tests passed using the existing test files. Frontend lint and build also passed.
+
+With `design-system` excluded, aislop scored 87 before and 91 after, with warnings falling from eight to six. The full repository scored 61 before and 63 after, with warnings falling from 27 to 25. The reader file-size and import method-length warnings cleared. `JpaFrameStore` still exceeds the 600-line file limit.
