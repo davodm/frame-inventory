@@ -120,7 +120,7 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
                 java.util.Set.of());
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> transactions.apply(
-                        pending.id(), pending.actor(), List.of(candidate)))
+                        pending.id(), pending.actor(), List.of(candidate), Set.of()))
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("RUNNING");
 
@@ -160,7 +160,7 @@ class ImportJobStoreIntegrationTest extends MariaDbIntegrationTest {
                         List.of(new FieldChange("location.region", "Region", "Original", "Concurrent")))));
 
                 var result = executor.submit(() -> transactions.apply(
-                        running.id(), running.actor(), List.of(candidate)));
+                        running.id(), running.actor(), List.of(candidate), Set.of()));
                 await().atMost(Duration.ofSeconds(8)).untilAsserted(() ->
                         assertThat(jdbc.queryForObject("""
                                 SELECT COUNT(*) FROM information_schema.PROCESSLIST

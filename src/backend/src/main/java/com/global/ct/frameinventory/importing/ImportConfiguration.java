@@ -19,8 +19,7 @@ class ImportConfiguration {
     CsvFrameReader csvFrameReader(Validator validator, FrameStore frames) {
         return new CsvFrameReader(
                 validator,
-                ids -> existingFrameIds(frames, ids),
-                frames::findKnownFormatCodes);
+                ids -> existingFrameIds(frames, ids));
     }
 
     private static Set<Long> existingFrameIds(FrameStore frames, Set<Long> ids) {

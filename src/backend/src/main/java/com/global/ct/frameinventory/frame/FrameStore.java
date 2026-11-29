@@ -18,7 +18,7 @@ public interface FrameStore {
 
     List<Frame> findByFrameIds(Collection<Long> frameIds);
 
-    Set<String> findKnownFormatCodes(Collection<String> formatCodes);
+    Set<String> findFormatCodes();
 
     List<Frame> findBatchAfter(long frameIdExclusive, int limit);
 

@@ -16,9 +16,11 @@ import org.junit.jupiter.api.Test;
 
 class CsvFrameReaderTest {
 
+    private static final Set<String> FORMAT_CODES = Set.of("D6", "DLF");
+
     @Test
     void readsRealLegacyRowsAfterAnOptionalUtf8Bom() throws IOException {
-        CsvFrameReader.Result result = reader(Set.of()).read(withBom(fixture("valid-legacy-rows.csv")));
+        CsvFrameReader.Result result = reader(Set.of()).read(withBom(fixture("valid-legacy-rows.csv")), FORMAT_CODES);
 
         assertThat(result.rows()).hasSize(2).allMatch(CsvFrameReader.ValidRow.class::isInstance);
         CsvFrameReader.ValidRow zeroPadded = (CsvFrameReader.ValidRow) result.rows().getFirst();
@@ -44,7 +46,7 @@ class CsvFrameReaderTest {
     void rejectsMissingUnknownDuplicateAndBlankHeadersButDoesNotRequireIgnoredHeaders() throws IOException {
         String header = fixtureHeader();
 
-        assertThat(reader(Set.of()).read(csv(header.replace("location,", ""))).rows()).isEmpty();
+        assertThat(reader(Set.of()).read(csv(header.replace("location,", "")), FORMAT_CODES).rows()).isEmpty();
 
         assertHeaderIssue(header.replace("impact_weight,", ""), "impact_weight", "MISSING_HEADER");
         assertHeaderIssue(header + ",unexpected", "unexpected", "UNKNOWN_HEADER");
@@ -56,7 +58,7 @@ class CsvFrameReaderTest {
     void marksEveryOccurrenceOfADuplicateFrameIdInvalid() throws IOException {
         String row = fixtureLines().get(1);
 
-        CsvFrameReader.Result result = reader(Set.of()).read(csv(fixtureHeader(), row, row));
+        CsvFrameReader.Result result = reader(Set.of()).read(csv(fixtureHeader(), row, row), FORMAT_CODES);
 
         assertThat(result.rows()).hasSize(2).allSatisfy(rowResult -> {
             assertThat(rowResult).isInstanceOf(CsvFrameReader.InvalidRow.class);
@@ -79,7 +81,7 @@ class CsvFrameReaderTest {
         String reservedRow = fixtureLines().get(1).replaceFirst("1234925700", Long.toString(reservedId));
 
         CsvFrameReader.InvalidRow newFrame = (CsvFrameReader.InvalidRow) reader(Set.of())
-                .read(csv(fixtureHeader(), reservedRow)).rows().getFirst();
+                .read(csv(fixtureHeader(), reservedRow), FORMAT_CODES).rows().getFirst();
         assertThat(newFrame.issues()).anySatisfy(issue -> {
             assertThat(issue.frameId()).isEqualTo(reservedId);
             assertThat(issue.field()).isEqualTo("frame_id");
@@ -87,7 +89,7 @@ class CsvFrameReaderTest {
             assertThat(issue.message()).isEqualTo("new frame IDs must be below 3000000000");
         });
 
-        assertThat(reader(Set.of(reservedId)).read(csv(fixtureHeader(), reservedRow)).rows().getFirst())
+        assertThat(reader(Set.of(reservedId)).read(csv(fixtureHeader(), reservedRow), FORMAT_CODES).rows().getFirst())
                 .isInstanceOf(CsvFrameReader.ValidRow.class);
     }
 
@@ -97,11 +99,11 @@ class CsvFrameReaderTest {
         String coordinates = ",-0.28376139,51.52691147,493";
 
         CsvFrameReader.ValidRow blankPair = (CsvFrameReader.ValidRow) reader(Set.of())
-                .read(csv(fixtureHeader(), row.replace(coordinates, ",,,493"))).rows().getFirst();
+                .read(csv(fixtureHeader(), row.replace(coordinates, ",,,493")), FORMAT_CODES).rows().getFirst();
         assertThat(blankPair.input().location().coordinates()).isNull();
 
         CsvFrameReader.InvalidRow partialPair = (CsvFrameReader.InvalidRow) reader(Set.of())
-                .read(csv(fixtureHeader(), row.replace(coordinates, ",,51.52691147,493")))
+                .read(csv(fixtureHeader(), row.replace(coordinates, ",,51.52691147,493")), FORMAT_CODES)
                 .rows().getFirst();
         assertThat(partialPair.issues()).anySatisfy(issue -> {
             assertThat(issue.line()).isEqualTo(2);
@@ -111,7 +113,7 @@ class CsvFrameReaderTest {
         });
 
         CsvFrameReader.InvalidRow outOfRange = (CsvFrameReader.InvalidRow) reader(Set.of())
-                .read(csv(fixtureHeader(), row.replace(coordinates, ",-0.28376139,91,493")))
+                .read(csv(fixtureHeader(), row.replace(coordinates, ",-0.28376139,91,493")), FORMAT_CODES)
                 .rows().getFirst();
         assertThat(outOfRange.issues()).anySatisfy(issue -> {
             assertThat(issue.field()).isEqualTo("latitude");
@@ -125,7 +127,7 @@ class CsvFrameReaderTest {
         String pendingWithoutReason = fixtureLines().get(1).replace(",LIVE,,", ",PENDING,,");
 
         CsvFrameReader.InvalidRow row = (CsvFrameReader.InvalidRow) reader(Set.of())
-                .read(csv(fixtureHeader(), pendingWithoutReason)).rows().getFirst();
+                .read(csv(fixtureHeader(), pendingWithoutReason), FORMAT_CODES).rows().getFirst();
 
         assertThat(row.issues()).anySatisfy(issue -> {
             assertThat(issue.field()).isEqualTo("status_reason");
@@ -137,13 +139,8 @@ class CsvFrameReaderTest {
     @Test
     void reportsAnUnknownFormatBeforeLinkGroupsAreBuilt() throws IOException {
         String row = fixtureLines().get(1).replace(",DLF,ROADSIDE,", ",NOT_A_FORMAT,ROADSIDE,");
-        CsvFrameReader reader = new CsvFrameReader(
-                Validation.buildDefaultValidatorFactory().getValidator(),
-                candidates -> Set.of(),
-                candidateCodes -> Set.of());
-
-        CsvFrameReader.InvalidRow invalid = (CsvFrameReader.InvalidRow) reader
-                .read(csv(fixtureHeader(), row)).rows().getFirst();
+        CsvFrameReader.InvalidRow invalid = (CsvFrameReader.InvalidRow) reader(Set.of())
+                .read(csv(fixtureHeader(), row), FORMAT_CODES).rows().getFirst();
 
         assertThat(invalid.issues()).anySatisfy(issue -> {
             assertThat(issue.field()).isEqualTo("format");
@@ -157,7 +154,7 @@ class CsvFrameReaderTest {
         String row = fixtureLines().get(1).replaceFirst("1234925700", invalidId);
 
         CsvFrameReader.InvalidRow invalid = (CsvFrameReader.InvalidRow) reader(Set.of())
-                .read(csv(fixtureHeader(), row)).rows().getFirst();
+                .read(csv(fixtureHeader(), row), FORMAT_CODES).rows().getFirst();
 
         assertThat(invalid.frameId()).isNull();
         assertThat(invalid.issues()).anySatisfy(issue -> {
@@ -169,7 +166,7 @@ class CsvFrameReaderTest {
 
     @Test
     void removesLegacySelfLinksAndBuildsConnectedLinkGroups() throws IOException {
-        CsvFrameReader.Result result = reader(Set.of()).read(fixture("linked-legacy-rows.csv"));
+        CsvFrameReader.Result result = reader(Set.of()).read(fixture("linked-legacy-rows.csv"), FORMAT_CODES);
 
         assertThat(result.rows()).hasSize(4).allSatisfy(row -> assertThat(row)
                 .isInstanceOf(CsvFrameReader.ValidRow.class));
@@ -192,14 +189,14 @@ class CsvFrameReaderTest {
                 .replace(",5123637,,DM6 V2", ",5123637," + peerId + ",DM6 V2");
 
         CsvFrameReader.InvalidRow missingPeer = (CsvFrameReader.InvalidRow) reader(Set.of())
-                .read(csv(fixtureHeader(), row)).rows().getFirst();
+                .read(csv(fixtureHeader(), row), FORMAT_CODES).rows().getFirst();
         assertThat(missingPeer.issues()).anySatisfy(issue -> {
             assertThat(issue.field()).isEqualTo("linked_frame_ids");
             assertThat(issue.code()).isEqualTo("LINKED_FRAME_NOT_FOUND");
             assertThat(issue.message()).isEqualTo("each linked frame must exist or be valid in this file");
         });
 
-        CsvFrameReader.Result existingPeer = reader(Set.of(peerId)).read(csv(fixtureHeader(), row));
+        CsvFrameReader.Result existingPeer = reader(Set.of(peerId)).read(csv(fixtureHeader(), row), FORMAT_CODES);
         assertThat(existingPeer.rows().getFirst()).isInstanceOf(CsvFrameReader.ValidRow.class);
         assertThat(existingPeer.linkGroups()).extracting(CsvFrameReader.LinkGroup::frameIds)
                 .containsExactly(Set.of(1_234_925_700L, peerId));
@@ -213,7 +210,7 @@ class CsvFrameReaderTest {
         String secondWithoutPeer = lines.get(2)
                 .replace("\"2000100023,2000100024\"", "2000100024");
 
-        CsvFrameReader.Result result = reader(Set.of()).read(csv(lines.getFirst(), first, secondWithoutPeer));
+        CsvFrameReader.Result result = reader(Set.of()).read(csv(lines.getFirst(), first, secondWithoutPeer), FORMAT_CODES);
 
         assertThat(result.rows()).hasSize(2).allSatisfy(row -> {
             assertThat(row).isInstanceOf(CsvFrameReader.InvalidRow.class);
@@ -255,7 +252,7 @@ class CsvFrameReaderTest {
     }
 
     private static void assertHeaderIssue(String header, String field, String code) {
-        assertThatThrownBy(() -> reader(Set.of()).read(csv(header)))
+        assertThatThrownBy(() -> reader(Set.of()).read(csv(header), FORMAT_CODES))
                 .isInstanceOfSatisfying(CsvHeaderValidationException.class,
                         exception -> assertThat(exception.issues())
                                 .anySatisfy(issue -> {

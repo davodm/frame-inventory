@@ -5,6 +5,7 @@ import com.global.ct.frameinventory.frame.FrameImportGroup;
 import com.global.ct.frameinventory.frame.FrameImportResult;
 import com.global.ct.frameinventory.frame.FrameStore;
 import java.util.List;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,9 +25,10 @@ class ImportGroupTransaction {
     public FrameImportResult apply(
             long jobId,
             String actor,
-            List<FrameImportCandidate> candidates) {
+            List<FrameImportCandidate> candidates,
+            Set<String> formatCodes) {
         FrameImportResult result = frames.importGroup(
-                new FrameImportGroup(candidates, actor, jobId));
+                new FrameImportGroup(candidates, actor, jobId, formatCodes));
         jobs.recordOutcomes(jobId, result);
         return result;
     }

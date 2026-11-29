@@ -238,7 +238,8 @@ class JpaFrameStore implements FrameStore {
                 entities.put(frameId, entity);
             }
             if (candidates.containsKey(frameId)) {
-                FormatDefinitionEntity definition = resolveFormat(desired);
+                FormatDefinitionEntity definition = importFormatReference(desired.format().formatCode(),
+                        group.formatCodes());
                 Instant previousUpdate = creating ? null : entity.getUpdatedAt();
                 mapper.apply(desired, entity, definition);
                 if (!creating) {
@@ -395,14 +396,9 @@ class JpaFrameStore implements FrameStore {
 
     @Override
     @Transactional(readOnly = true)
-    public Set<String> findKnownFormatCodes(Collection<String> formatCodes) {
-        if (formatCodes.isEmpty()) {
-            return Set.of();
-        }
-        Set<String> requested = Set.copyOf(formatCodes);
-        return formatDefinitionRepository.findAllById(requested).stream()
+    public Set<String> findFormatCodes() {
+        return formatDefinitionRepository.findAllByOrderByFormatCodeAsc().stream()
                 .map(FormatDefinitionEntity::getFormatCode)
-                .filter(requested::contains)
                 .collect(Collectors.toUnmodifiableSet());
     }
 
@@ -490,6 +486,16 @@ class JpaFrameStore implements FrameStore {
         return formatDefinitionRepository.findByFormatCode(formatCode)
                 .filter(definition -> formatCode.equals(definition.getFormatCode()))
                 .orElseThrow(() -> new UnknownFormatException(formatCode));
+    }
+
+    private FormatDefinitionEntity importFormatReference(String formatCode, Set<String> formatCodes) {
+        if (formatCode == null) {
+            return null;
+        }
+        if (!formatCodes.contains(formatCode)) {
+            throw new UnknownFormatException(formatCode);
+        }
+        return formatDefinitionRepository.getReferenceById(formatCode);
     }
 
     private Set<Long> linkedFrameIds(long frameId) {

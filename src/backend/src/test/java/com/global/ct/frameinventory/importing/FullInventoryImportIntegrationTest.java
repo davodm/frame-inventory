@@ -16,15 +16,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Pattern;
 import java.util.stream.StreamSupport;
 import org.hibernate.SessionFactory;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
@@ -38,6 +46,7 @@ import org.springframework.test.web.servlet.MvcResult;
         "logging.level.org.hibernate.SQL=OFF"
 })
 @AutoConfigureMockMvc
+@Import(FullInventoryImportIntegrationTest.FormatQueryConfiguration.class)
 class FullInventoryImportIntegrationTest extends MariaDbIntegrationTest {
 
     private static final Duration JOB_TIMEOUT = Duration.ofSeconds(120);
@@ -56,6 +65,9 @@ class FullInventoryImportIntegrationTest extends MariaDbIntegrationTest {
     @Autowired
     private EntityManagerFactory entityManagerFactory;
 
+    @Autowired
+    private FormatQueries formatQueries;
+
     @BeforeAll
     static void loadCanonicalFixture() throws IOException {
         fixture = FullInventoryCsvFixture.load();
@@ -72,6 +84,7 @@ class FullInventoryImportIntegrationTest extends MariaDbIntegrationTest {
     void importsCanonicalInventoryIdempotentlyThenUpdatesOnlyChangedBusinessState() throws Exception {
         Statistics statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
+        long startingFormatReads = formatQueries.count();
         long startedAt = System.nanoTime();
 
         SubmittedImport submitted = submit(fixture.canonicalCsv(), "inventory_frame.csv");
@@ -85,6 +98,7 @@ class FullInventoryImportIntegrationTest extends MariaDbIntegrationTest {
                 importSqlStatements);
 
         assertThat(completed.report().get("status").asText()).isEqualTo("SUCCEEDED");
+        assertThat(formatQueries.count() - startingFormatReads).isEqualTo(1);
         assertCounts(completed.report(), 1_000, 1_000, 0, 0, 0);
         assertThat(completed.report().get("warningCount").asInt()).isZero();
         assertThat(completed.report().get("issues")).isEmpty();
@@ -103,6 +117,7 @@ class FullInventoryImportIntegrationTest extends MariaDbIntegrationTest {
         CompletedImport repeated = awaitTerminal(submit(fixture.canonicalCsv(), "inventory_frame.csv"));
 
         assertThat(repeated.report().get("status").asText()).isEqualTo("SUCCEEDED");
+        assertThat(formatQueries.count() - startingFormatReads).isEqualTo(2);
         assertCounts(repeated.report(), 1_000, 0, 0, 1_000, 0);
         assertThat(frameVersions()).isEqualTo(versionsAfterFirstImport);
         assertThat(tableCount("frame_change")).isEqualTo(changesAfterFirstImport);
@@ -112,6 +127,7 @@ class FullInventoryImportIntegrationTest extends MariaDbIntegrationTest {
                 "inventory_frame_changed.csv"));
 
         assertThat(changed.report().get("status").asText()).isEqualTo("SUCCEEDED");
+        assertThat(formatQueries.count() - startingFormatReads).isEqualTo(3);
         assertCounts(changed.report(), 1_000, 0, 1, 999, 0);
         JsonNode changedFrame = getFrame(1_234_604_983L);
         assertThat(changedFrame.at("/commercial/impactWeight").decimalValue())
@@ -122,6 +138,39 @@ class FullInventoryImportIntegrationTest extends MariaDbIntegrationTest {
         assertThat(changedVersions.values()).filteredOn(version -> version.equals(1L)).hasSize(1);
         assertThat(tableCount("frame_change")).isEqualTo(1_001);
         assertImpactWeightChange(changed.report().get("id").asLong());
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FormatQueryConfiguration {
+
+        @Bean
+        FormatQueries formatQueries() {
+            return new FormatQueries();
+        }
+
+        @Bean
+        HibernatePropertiesCustomizer statementInspector(FormatQueries queries) {
+            return properties -> properties.put(AvailableSettings.STATEMENT_INSPECTOR, queries);
+        }
+    }
+
+    private static final class FormatQueries implements StatementInspector {
+        private static final Pattern FORMAT_READ = Pattern.compile("\\bfrom\\s+format_definition\\b",
+                Pattern.CASE_INSENSITIVE);
+
+        private final AtomicLong reads = new AtomicLong();
+
+        long count() {
+            return reads.get();
+        }
+
+        @Override
+        public String inspect(String statement) {
+            if (FORMAT_READ.matcher(statement).find()) {
+                reads.incrementAndGet();
+            }
+            return statement;
+        }
     }
 
     @Test

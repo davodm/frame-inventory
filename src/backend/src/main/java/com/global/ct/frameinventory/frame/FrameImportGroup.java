@@ -7,10 +7,12 @@ import java.util.Set;
 public record FrameImportGroup(
         List<FrameImportCandidate> candidates,
         String actor,
-        long importJobId) {
+        long importJobId,
+        Set<String> formatCodes) {
 
     public FrameImportGroup {
         candidates = List.copyOf(candidates);
+        formatCodes = Set.copyOf(formatCodes);
         if (candidates.isEmpty()) {
             throw new IllegalArgumentException("candidates must not be empty");
         }

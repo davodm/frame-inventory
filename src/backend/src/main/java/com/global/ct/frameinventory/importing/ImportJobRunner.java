@@ -12,6 +12,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,9 +52,10 @@ class ImportJobRunner {
     void run(long jobId, Path file) {
         try {
             ImportJob job = jobs.markRunning(jobId, clock.instant());
+            Set<String> formatCodes = frames.findFormatCodes();
             CsvFrameReader.Result result;
             try (InputStream source = Files.newInputStream(file)) {
-                result = reader.read(source);
+                result = reader.read(source, formatCodes);
             }
 
             List<CsvFrameReader.InvalidRow> invalidRows = result.rows().stream()
@@ -86,7 +88,7 @@ class ImportJobRunner {
                                 row.frameId(), row.createdAt(), row.modifiedAt(),
                                 row.input(), row.linkedFrameIds()))
                         .toList();
-                applyWithRetry(job, candidates);
+                applyWithRetry(job, candidates, formatCodes);
             }
 
             ImportJob counted = jobs.find(jobId).orElseThrow(() -> new ImportJobNotFoundException(jobId));
@@ -111,10 +113,10 @@ class ImportJobRunner {
         return List.copyOf(current);
     }
 
-    private void applyWithRetry(ImportJob job, List<FrameImportCandidate> candidates) {
+    private void applyWithRetry(ImportJob job, List<FrameImportCandidate> candidates, Set<String> formatCodes) {
         for (int attempt = 1; attempt <= MAX_GROUP_ATTEMPTS; attempt++) {
             try {
-                transactions.apply(job.id(), job.actor(), candidates);
+                transactions.apply(job.id(), job.actor(), candidates, formatCodes);
                 return;
             } catch (FrameImportConflictException | TransientDataAccessException exception) {
                 if (attempt == MAX_GROUP_ATTEMPTS) {

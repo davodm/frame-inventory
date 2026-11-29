@@ -16,6 +16,8 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 @SpringBootTest
 class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
 
+    private static final Set<String> FORMAT_CODES = Set.of("D6");
+
     @Autowired
     private FrameStore frameStore;
 
@@ -35,7 +37,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                 List.of(
                         candidate(firstId, createdAt, modifiedAt, Set.of(secondId)),
                         candidate(secondId, createdAt, modifiedAt, Set.of(firstId))),
-                "CSV operator", jobId));
+                "CSV operator", jobId, FORMAT_CODES));
 
         assertThat(result.outcomes()).containsExactlyInAnyOrderEntriesOf(java.util.Map.of(
                 firstId, FrameImportOutcome.CREATED,
@@ -81,7 +83,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                 null, List.of(new FieldChange("status", "Status", null, "DRAFT")))));
 
         FrameImportResult first = frameStore.importGroup(new FrameImportGroup(
-                List.of(imported), "CSV operator", importJobId()));
+                List.of(imported), "CSV operator", importJobId(), FORMAT_CODES));
 
         Frame updated = frameStore.findByFrameId(frameId).orElseThrow();
         assertThat(first.outcomes()).containsEntry(frameId, FrameImportOutcome.UPDATED);
@@ -94,7 +96,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                 .containsExactly(new FieldChange("status", "Status", "DRAFT", "LIVE"));
 
         FrameImportResult second = frameStore.importGroup(new FrameImportGroup(
-                List.of(imported), "CSV operator", importJobId()));
+                List.of(imported), "CSV operator", importJobId(), FORMAT_CODES));
 
         Frame unchanged = frameStore.findByFrameId(frameId).orElseThrow();
         assertThat(second.outcomes()).containsEntry(frameId, FrameImportOutcome.UNCHANGED);
@@ -113,13 +115,13 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                 List.of(
                         candidate(firstId, createdAt, modifiedAt, Set.of(secondId)),
                         candidate(secondId, createdAt, modifiedAt, Set.of(firstId))),
-                "CSV operator", importJobId()));
+                "CSV operator", importJobId(), FORMAT_CODES));
 
         FrameImportResult result = frameStore.importGroup(new FrameImportGroup(
                 List.of(
                         candidate(firstId, createdAt, modifiedAt, Set.of()),
                         candidate(secondId, createdAt, modifiedAt, Set.of())),
-                "CSV operator", importJobId()));
+                "CSV operator", importJobId(), FORMAT_CODES));
 
         assertThat(result.outcomes()).containsOnly(
                 java.util.Map.entry(firstId, FrameImportOutcome.UPDATED),
@@ -148,7 +150,7 @@ class FrameImportGroupIntegrationTest extends MariaDbIntegrationTest {
                 List.of(
                         candidate(firstId, sourceTime, sourceTime, Set.of(secondId)),
                         candidate(secondId, sourceTime, sourceTime, Set.of(firstId))),
-                "CSV operator", Long.MAX_VALUE)))
+                "CSV operator", Long.MAX_VALUE, FORMAT_CODES)))
                 .isInstanceOf(RuntimeException.class);
 
         assertThat(frameStore.findByFrameId(firstId)).isEmpty();
